@@ -26,6 +26,7 @@ const HELP: &str = "nusatts - Malaysian text to speech, in Rust
           --listen ADDRESS            [127.0.0.1:8080]
           --workers N                 requests spoken at the same time [the number of CPU cores]
           --queue N                   requests that may wait [32]
+          --connections N             open full-duplex connections [64]
           --max-chars N               characters in a request [5000]
           --grace SECONDS             for running requests when told to stop [30]
       NUSATTS_API_KEY, when set, is asked of every client
@@ -61,6 +62,7 @@ struct Args {
     workers: Option<usize>,
     queue: Option<usize>,
     max_chars: Option<usize>,
+    connections: Option<usize>,
     grace: Option<u64>,
     threads: Option<usize>,
     text_precision: Option<String>,
@@ -90,6 +92,7 @@ fn parse() -> Result<Option<(String, Args)>> {
             Long("listen") => a.listen = Some(p.value()?.string()?),
             Long("workers") => a.workers = Some(p.value()?.parse()?),
             Long("queue") => a.queue = Some(p.value()?.parse()?),
+            Long("connections") => a.connections = Some(p.value()?.parse()?),
             Long("max-chars") => a.max_chars = Some(p.value()?.parse()?),
             Long("grace") => a.grace = Some(p.value()?.parse()?),
             Long("threads") => a.threads = Some(p.value()?.parse()?),
@@ -163,6 +166,7 @@ fn serve(a: Args) -> Result<()> {
         listen: listen.parse().with_context(|| format!("--listen {listen:?}: expected an address and a port, as 127.0.0.1:8080"))?,
         workers: a.workers.unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get())),
         queue: a.queue.unwrap_or(32),
+        sessions: a.connections.unwrap_or(64),
         max_chars: a.max_chars.unwrap_or(5000),
         api_key: std::env::var("NUSATTS_API_KEY").ok().filter(|k| !k.is_empty()),
         grace: Duration::from_secs(a.grace.unwrap_or(30)),

@@ -22,6 +22,7 @@ NUSATTS_MODEL=$PWD/f32.ntts NUSATTS_GOLD=$PWD/gold cargo test --release -p nusat
 | `tools/make_phoneme_fixture.py` | `crates/nusatts-phonemizer/tests/lines.tsv` |
 | `tools/build_en_lexicon.py`, `tools/export_ms_lists.py` | the word tables |
 | `tools/load_http.py` | load on a running server |
+| `crates/nusatts-server/examples/duplex_load.rs` (Rust) | the same over full duplex |
 
 ## Precision
 

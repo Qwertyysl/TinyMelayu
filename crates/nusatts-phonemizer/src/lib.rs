@@ -11,7 +11,7 @@ pub mod marks;
 pub mod normalize;
 pub mod tag;
 
-pub use marks::{pieces, symbols, user_marks};
+pub use marks::{first_sentence, pieces, symbols, user_marks};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Lang {

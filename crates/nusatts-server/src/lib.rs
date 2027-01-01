@@ -1,20 +1,22 @@
 //! The HTTP service. One copy of the weights, a fixed number of synthesis threads, and a queue of fixed length: when it is full a client gets
 //! 503 at once. That, and the limit on a text's length, bound the memory.
+mod duplex;
+
 use anyhow::{Context, Result};
 use axum::body::{Body, Bytes};
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{DefaultBodyLimit, Request as HttpRequest, State};
 use axum::http::{header, HeaderName, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
-use axum::response::{IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use nusatts_audio::{pcm16, wav_bytes, wav_header, SAMPLE_RATE};
-use nusatts_inference::{Engine, Request, Scratch};
+use nusatts_inference::{Engine, Request, Scratch, Turn};
 use nusatts_phonemizer::Lang;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::future::{Future, IntoFuture};
+use std::future::Future;
 use std::net::SocketAddr;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::pin::Pin;
@@ -22,7 +24,7 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{mpsc as std_mpsc, Arc, Mutex};
 use std::task::Poll;
 use std::time::{Duration, Instant};
-use tokio::sync::{mpsc, oneshot, OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{mpsc, oneshot, watch, OwnedSemaphorePermit, Semaphore};
 
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -31,7 +33,9 @@ pub struct Config {
     pub workers: usize,
     /// Requests that may wait for a worker.
     pub queue: usize,
-    /// Characters in a request.
+    /// Open full-duplex connections.
+    pub sessions: usize,
+    /// Characters in a request, or waiting on a full-duplex connection.
     pub max_chars: usize,
     /// When set, every path but /health asks for `Authorization: Bearer <key>`.
     pub api_key: Option<String>,
@@ -48,6 +52,8 @@ enum Reply {
     Whole(oneshot::Sender<Done>),
     /// Blocks of samples. Unbounded, so that a slow client does not hold a worker; a request's length bounds it.
     Stream(mpsc::UnboundedSender<Vec<u8>>),
+    /// The same for a sentence of a full-duplex connection.
+    Turn(Turn, mpsc::UnboundedSender<duplex::Piece>),
 }
 
 struct Done {
@@ -61,6 +67,10 @@ pub struct App {
     jobs: Mutex<Option<std_mpsc::Sender<Job>>>,
     /// One permit for each request in the house, kept until its last byte is sent.
     room: Arc<Semaphore>,
+    /// One permit for each open full-duplex connection.
+    sessions: Arc<Semaphore>,
+    /// Turns true when the server should stop.
+    stop: watch::Sender<bool>,
     busy: Arc<AtomicUsize>,
     started: Instant,
 }
@@ -69,12 +79,19 @@ pub struct App {
 #[derive(Deserialize)]
 struct Speech {
     input: String,
+    #[serde(default, alias = "response_format")]
+    format: Option<String>,
+    #[serde(flatten)]
+    options: Options,
+}
+
+/// How to speak.
+#[derive(Deserialize)]
+struct Options {
     #[serde(default)]
     language: Option<String>,
     #[serde(default)]
     voice: Option<String>,
-    #[serde(default, alias = "response_format")]
-    format: Option<String>,
     #[serde(default, alias = "emotion")]
     style: Option<String>,
     speed: Option<f32>,
@@ -83,6 +100,22 @@ struct Speech {
     /// Silence between sentences, times the usual.
     pause: Option<f32>,
     seed: Option<u64>,
+}
+
+impl Options {
+    fn request(self, text: String) -> Result<Request, Failure> {
+        let d = Request::default();
+        Ok(Request {
+            text,
+            lang: self.language.as_deref().unwrap_or("ms").parse::<Lang>().map_err(bad)?,
+            voice: self.voice.unwrap_or(d.voice),
+            style: self.style,
+            speed: self.speed.unwrap_or(d.speed),
+            pitch: self.pitch.unwrap_or(d.pitch),
+            pause: self.pause.unwrap_or(d.pause),
+            seed: self.seed.unwrap_or(d.seed),
+        })
+    }
 }
 
 struct Failure(StatusCode, String);
@@ -143,8 +176,16 @@ fn start_workers(n: usize, engine: &Arc<Engine>, busy: &Arc<AtomicUsize>, jobs: 
 fn speak(engine: &Engine, job: Job, s: &mut Scratch) {
     let start = Instant::now();
     // checked when the request came in; a client that has left is not served
+    if let Reply::Turn(mut turn, tx) = job.reply {
+        let Ok(spoken) = engine.prepare_next(&job.request, &turn) else { return };
+        if !tx.is_closed() && spoken.stream_next(0.16, 0.32, &mut turn, s, |w| tx.send(duplex::Piece::Sound(pcm16(w))).is_ok()) {
+            let _ = tx.send(duplex::Piece::End(turn));
+        }
+        return;
+    }
     let Ok(spoken) = engine.prepare(&job.request) else { return };
     match job.reply {
+        Reply::Turn(..) => {}
         Reply::Whole(tx) => {
             if let Some(samples) = spoken.whole(s, || !tx.is_closed()) {
                 let _ = tx.send(Done { samples, took: start.elapsed() });
@@ -166,7 +207,8 @@ impl App {
         let (tx, rx) = std_mpsc::channel();
         let threads = start_workers(config.workers, &engine, &busy, rx)?;
         let room = Arc::new(Semaphore::new(config.workers + config.queue));
-        Ok((Arc::new(Self { engine, room, config, jobs: Mutex::new(Some(tx)), busy, started: Instant::now() }), threads))
+        let sessions = Arc::new(Semaphore::new(config.sessions));
+        Ok((Arc::new(Self { engine, room, sessions, stop: watch::Sender::new(false), config, jobs: Mutex::new(Some(tx)), busy, started: Instant::now() }), threads))
     }
 
     fn check(&self, body: Result<Json<Speech>, JsonRejection>) -> Result<(Request, Format), Failure> {
@@ -180,26 +222,32 @@ impl App {
         if n > self.config.max_chars {
             return Err(bad(format!("input has {n} characters; this server takes {} at a time", self.config.max_chars)));
         }
-        let d = Request::default();
-        let request = Request {
-            text: b.input,
-            lang: b.language.as_deref().unwrap_or("ms").parse::<Lang>().map_err(bad)?,
-            voice: b.voice.unwrap_or(d.voice),
-            style: b.style,
-            speed: b.speed.unwrap_or(d.speed),
-            pitch: b.pitch.unwrap_or(d.pitch),
-            pause: b.pause.unwrap_or(d.pause),
-            seed: b.seed.unwrap_or(d.seed),
-        };
+        let request = b.options.request(b.input)?;
         self.engine.prepare(&request).map_err(bad)?;
         Ok((request, format))
     }
 
     fn submit(&self, request: Request, reply: Reply) -> Result<OwnedSemaphorePermit, Failure> {
         let permit = self.room.clone().try_acquire_owned().map_err(|_| Failure(StatusCode::SERVICE_UNAVAILABLE, "all workers are busy and the queue is full: try again soon".into()))?;
-        let stopped = || Failure(StatusCode::SERVICE_UNAVAILABLE, "the server is stopping".into());
-        self.jobs.lock().unwrap_or_else(|p| p.into_inner()).as_ref().ok_or_else(stopped)?.send(Job { request, reply }).map_err(|_| stopped())?;
+        self.send(Job { request, reply })?;
         Ok(permit)
+    }
+
+    /// Requests in the house, spoken or waiting.
+    fn inside(&self) -> usize {
+        self.config.workers + self.config.queue - self.room.available_permits()
+    }
+
+    /// To the workers. The caller holds a permit.
+    fn send(&self, job: Job) -> Result<(), Failure> {
+        let stopped = || Failure(StatusCode::SERVICE_UNAVAILABLE, "the server is stopping".into());
+        self.jobs.lock().unwrap_or_else(|p| p.into_inner()).as_ref().ok_or_else(stopped)?.send(job).map_err(|_| stopped())
+    }
+
+    /// Tells the full-duplex connections to end, and waits until they have: each ends the sentences it was given.
+    pub async fn end_sessions(&self) {
+        self.stop.send_replace(true);
+        let _ = self.sessions.acquire_many(self.config.sessions as u32).await;
     }
 
     /// No more jobs: the workers finish what is queued and end.
@@ -269,8 +317,8 @@ async fn speech_stream(State(app): State<Arc<App>>, body: Result<Json<Speech>, J
 
 async fn health(State(app): State<Arc<App>>) -> Json<Value> {
     let busy = app.busy.load(Relaxed);
-    let inside = app.config.workers + app.config.queue - app.room.available_permits();
-    Json(json!({"status": "ok", "version": env!("CARGO_PKG_VERSION"), "uptime_seconds": app.started.elapsed().as_secs(), "workers": app.config.workers, "busy": busy, "waiting": inside.saturating_sub(busy), "queue": app.config.queue}))
+    let inside = app.inside();
+    Json(json!({"status": "ok", "version": env!("CARGO_PKG_VERSION"), "uptime_seconds": app.started.elapsed().as_secs(), "workers": app.config.workers, "busy": busy, "waiting": inside.saturating_sub(busy), "queue": app.config.queue, "connections": app.config.sessions - app.sessions.available_permits()}))
 }
 
 async fn voices(State(app): State<Arc<App>>) -> Json<Value> {
@@ -285,7 +333,9 @@ async fn models(State(app): State<Arc<App>>) -> Json<Value> {
 
 async fn authorise(State(app): State<Arc<App>>, r: HttpRequest, next: Next) -> Result<Response, Failure> {
     if let Some(key) = &app.config.api_key {
-        let given = r.headers().get(header::AUTHORIZATION).and_then(|v| v.as_bytes().strip_prefix(b"Bearer ")).unwrap_or_default();
+        // a browser cannot give a WebSocket an Authorization header; what it can give is a protocol name
+        let named = || r.headers().get(header::SEC_WEBSOCKET_PROTOCOL)?.to_str().ok()?.split(',').find_map(|p| p.trim().strip_prefix("key.")).map(str::as_bytes);
+        let given = r.headers().get(header::AUTHORIZATION).and_then(|v| v.as_bytes().strip_prefix(b"Bearer ")).or_else(named).unwrap_or_default();
         // every byte is compared whatever the first ones are, so that the time taken tells nothing
         let same = given.len() == key.len() && given.iter().zip(key.as_bytes()).fold(0, |d, (a, b)| d | (a ^ b)) == 0;
         if !same {
@@ -300,10 +350,12 @@ pub fn router(app: Arc<App>) -> Router {
     Router::new()
         .route("/v1/audio/speech", post(speech))
         .route("/v1/audio/speech/stream", post(speech_stream))
+        .route("/v1/audio/speech/duplex", get(duplex::duplex))
         .route("/v1/voices", get(voices))
         .route("/v1/models", get(models))
         .layer(middleware::from_fn_with_state(app.clone(), authorise))
         .route("/health", get(health))
+        .route("/", get(|| async { Html(include_str!("../demo.html")) }))
         .layer(DefaultBodyLimit::max(limit))
         .with_state(app)
 }
@@ -331,12 +383,20 @@ pub fn serve(engine: Engine, config: Config) -> Result<()> {
         let listener = tokio::net::TcpListener::bind(listen).await.with_context(|| format!("cannot listen on {listen}"))?;
         eprintln!("nusatts listens on http://{} ({workers} workers, queue of {queue})", listener.local_addr()?);
         let (told, stop) = oneshot::channel::<()>();
+        let ending = app.clone();
         let server = axum::serve(listener, router(app.clone())).with_graceful_shutdown(async move {
             stop_signal().await;
             eprintln!("stopping: running requests may end");
             let _ = told.send(());
+            ending.stop.send_replace(true);
         });
-        run_with_grace(server.into_future(), stop, grace).await
+        // the server does not wait for connections that became WebSockets
+        let all = async {
+            server.await?;
+            app.end_sessions().await;
+            Ok(())
+        };
+        run_with_grace(all, stop, grace).await
     })?;
     app.close();
     // a request cut off above is noticed by its worker at its next block

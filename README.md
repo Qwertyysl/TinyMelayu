@@ -14,6 +14,9 @@ curl localhost:8080/v1/audio/speech -H 'content-type: application/json' -o hai.w
   -d '{"input":"Kau dah makan ke belum?","language":"ms","voice":"malay_female","format":"wav"}'
 ```
 
+Full duplex: on one WebSocket, text goes in word by word while speech comes out, and the user can interrupt. Try it in a browser at
+http://127.0.0.1:8080, and see [docs/api.md](docs/api.md#full-duplex). The server speaks but does not listen: speech recognition is not part of it.
+
 | On 1 thread of a 2.1 GHz Xeon | 4-bit (in this repository) | 8-bit |
 |---|---|---|
 | Model file | 24.9 MB | 42.2 MB |
@@ -22,7 +25,7 @@ curl localhost:8080/v1/audio/speech -H 'content-type: application/json' -o hai.w
 | Real-time factor (lower is faster) | 0.12 | 0.08 |
 | First audio when streaming, median | 84 ms | 61 ms |
 
-The program itself is 7.3 MB, with no Python, PyTorch, ONNX Runtime or C++ behind it. The usual build links the system's C library, as Rust
+The program itself is 7.6 MB, with no Python, PyTorch, ONNX Runtime or C++ behind it. The usual build links the system's C library, as Rust
 programs do; a static build needs nothing at all ([docs/deployment.md](docs/deployment.md)). How this was measured, and the other figures:
 [docs/benchmarks.md](docs/benchmarks.md). Recordings to listen to: [samples/](samples/).
 

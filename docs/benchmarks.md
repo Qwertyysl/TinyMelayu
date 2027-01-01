@@ -18,7 +18,7 @@ Repeat them with `nusatts bench`. It needs about 15 s.
 | Whole sentence, median | 380 ms | 272 ms | 368 ms | 421 ms | 1,832 ms | 407 ms |
 | CPU cores in use | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 |
 
-The program is 7.3 MB (7.4 MB with static musl, 6.1 MB for ARM64).
+The program was 7.3 MB then. With full duplex it is 7.6 MB (7.7 MB with static musl, 6.4 MB for ARM64).
 
 With four sentences at a time the 4-bit model makes 33 s of audio a second on 3.8 cores, with a peak of 101 MB.
 
@@ -41,7 +41,30 @@ None of the 480 requests was refused. Peak memory of the server was 96 MB. Beyon
 Long texts need more, because the whole recording is kept until it is sent. With 2 workers and the longest text allowed (5,000 characters, 346 s
 of audio, made in 43 s): 119 MB for one such request, 197 MB for two at once. Two such streams to clients that hardly read: 82 MB.
 
+## Full duplex
+
+Clients write 15 words a second as a language model does, listen to each answer (about 13 s) to its end, and interrupt every third one
+(`cargo run --release -p nusatts-server --example duplex_load`). All begin within one second, which is the hard case. Two or so turns each, so the
+figures are rough.
+
+| Connections speaking at once | Workers | First sound, median (worst) | Longest gap in the sound | Peak memory |
+|---|---|---|---|---|
+| 1 | 4 | 88 (160) ms | none | 96 MB or less |
+| 4 | 4 | 79 (136) ms | none | 96 MB |
+| 8 | 4 | 80 (103) ms | none | not noted |
+| 16 | 4 | 107 (1,039) ms | 2.5 s, in half of the answers | 95 MB |
+| 16 | 16 | 125 (219) ms | 0.13 s, in 4 of 32 answers | 253 MB |
+| 24 | 24 | 166 (492) ms | 1.5 s, in nearly all | 364 MB |
+
+First sound is counted from the message that completes the first sentence. An interruption was answered within 6 ms in all runs, half of them
+within 0.5 ms, on the same machine without a network between.
+
+A worker speaks a sentence to its end, so with more speakers than workers some wait. For conversations give as many workers as people are spoken to
+at once, up to about four for each core like these.
+
 ## Correctness
+
+- Full duplex: the same text gives the same sound, byte for byte, sent whole, in sevens or one character at a time.
 
 - Each stage of the f32 engine against PyTorch, on the same input: encoder within 3e-6, pitch within 2.4e-4 Hz, waveform within 1e-5.
 - A stream is bit for bit the same as one pass, for blocks of 5 to 244 frames.

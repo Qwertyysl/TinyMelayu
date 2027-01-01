@@ -12,7 +12,7 @@ fn app(workers: usize, queue: usize, key: Option<&str>) -> Option<(axum::Router,
         eprintln!("skipped: NUSATTS_MODEL is not set");
         return None;
     };
-    let config = Config { listen: ([127, 0, 0, 1], 0).into(), workers, queue, max_chars: 300, api_key: key.map(Into::into), grace: Duration::from_secs(1) };
+    let config = Config { listen: ([127, 0, 0, 1], 0).into(), workers, queue, sessions: 3, max_chars: 300, api_key: key.map(Into::into), grace: Duration::from_secs(1) };
     let (app, threads) = App::start(Engine::load(m).unwrap(), config).unwrap();
     Some((router(app), threads))
 }

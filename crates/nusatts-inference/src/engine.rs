@@ -8,7 +8,7 @@ use crate::vocoder::{Vocoder, SR};
 use anyhow::{ensure, Context, Result};
 use nusatts_audio::{level, Gain};
 use nusatts_core::Container;
-use nusatts_phonemizer::{pieces, symbols, user_marks, Lang};
+use nusatts_phonemizer::{first_sentence, pieces, symbols, user_marks, Lang};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -109,6 +109,18 @@ pub(crate) struct Part {
     hush: bool,
 }
 
+/// What one sentence hands on to the next in a text that is spoken while it is still being written.
+#[derive(Default)]
+pub struct Turn {
+    /// Sentences spoken.
+    said: usize,
+    hush: bool,
+    teller: Option<Teller>,
+    gain: Gain,
+    /// Samples of silence before the next sentence.
+    gap: usize,
+}
+
 /// A request that was checked and turned into symbols, ready to be spoken.
 pub struct Spoken<'a> {
     engine: &'a Engine,
@@ -116,6 +128,8 @@ pub struct Spoken<'a> {
     pub(crate) style: &'a Style,
     pub(crate) lang: usize,
     pub(crate) parts: Vec<Part>,
+    /// The silence after the last part, if more should follow.
+    gap: usize,
     request: Request,
 }
 
@@ -162,6 +176,11 @@ impl Engine {
 
     /// Checks a request and prepares it. The error is a sentence for whoever asked.
     pub fn prepare(&self, r: &Request) -> Result<Spoken<'_>, String> {
+        self.prepare_next(r, &Turn::default())
+    }
+
+    /// The same for the next sentence or sentences of a turn.
+    pub fn prepare_next(&self, r: &Request, turn: &Turn) -> Result<Spoken<'_>, String> {
         let voice = self.meta.voices.get(&r.voice).ok_or_else(|| format!("unknown voice {:?}: {}", r.voice, self.voices().collect::<Vec<_>>().join(", ")))?;
         let lang = self.meta.langs.iter().position(|l| l == r.lang.name()).ok_or_else(|| format!("this model does not speak {}", r.lang.name()))?;
         let name = r.style.as_deref().unwrap_or("plain").split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
@@ -177,9 +196,11 @@ impl Engine {
         // the sounds the voice opens this style with, unless one is written in the text
         let has: Vec<&str> = text.split(['<', '>']).skip(1).step_by(2).filter(|m| !matches!(*m, "em" | "hushed_whisper")).collect();
         let open: String = style.opens.iter().filter(|m| if *m == "hushed_whisper" { !text.contains("<hushed_whisper>") } else { has.is_empty() }).map(|m| format!("<{m}> ")).collect();
-        text.insert_str(0, &open);
+        if turn.said == 0 {
+            text.insert_str(0, &open);
+        }
         let marked = pieces(&text, LONGEST);
-        let (mut parts, mut hush) = (vec![], false);
+        let (mut parts, mut hush) = (vec![], turn.hush);
         for p in &marked {
             let ids: Vec<u32> = symbols(p, r.lang, |m| self.ids.contains_key(m)).iter().filter_map(|s| self.ids.get(s).copied()).collect();
             let mut rest = &ids[..];
@@ -197,10 +218,13 @@ impl Engine {
         if !parts.iter().flat_map(|p| &p.symbols).any(|s| *s == self.burst || self.meta.symbols[*s as usize].chars().all(char::is_alphabetic)) {
             return Err("the text has nothing that can be spoken".into());
         }
-        if let Some(p) = parts.last_mut() {
-            p.pause = 0;
-        }
-        Ok(Spoken { engine: self, voice, style, lang, parts, request: r.clone() })
+        let gap = parts.last_mut().map_or(0, |p| std::mem::take(&mut p.pause));
+        Ok(Spoken { engine: self, voice, style, lang, parts, gap, request: r.clone() })
+    }
+
+    /// Where the first sentence of a text that is still being written ends; None while that is not certain.
+    pub fn first_sentence(text: &str) -> Option<usize> {
+        first_sentence(text, LONGEST)
     }
 
     /// The whole waveform, turned down where it would go over full scale.
@@ -213,7 +237,7 @@ impl Spoken<'_> {
     /// The whole waveform. None: `go_on` said no between two blocks.
     pub fn whole(&self, s: &mut Scratch, go_on: impl Fn() -> bool) -> Option<Vec<f32>> {
         let mut out = vec![];
-        self.run(1.0, 1.0, s, &mut |w| {
+        self.run(1.0, 1.0, &mut Turn::default(), s, &mut |w| {
             out.append(w);
             go_on()
         })
@@ -225,26 +249,38 @@ impl Spoken<'_> {
 
     /// The same audio block by block, each as soon as it is ready. `first`, `block`: seconds in the first block and in later ones. `sink`
     /// returns whether to go on.
-    pub fn stream(&self, first: f32, block: f32, s: &mut Scratch, mut sink: impl FnMut(&[f32]) -> bool) -> bool {
-        let mut gain = Gain::default();
-        self.run(first, block, s, &mut |w| {
-            gain.apply(w);
-            sink(w)
-        })
+    pub fn stream(&self, first: f32, block: f32, s: &mut Scratch, sink: impl FnMut(&[f32]) -> bool) -> bool {
+        self.stream_next(first, block, &mut Turn::default(), s, sink)
     }
 
-    fn run(&self, first: f32, block: f32, s: &mut Scratch, sink: &mut dyn FnMut(&mut Vec<f32>) -> bool) -> bool {
+    /// The same for what [`Engine::prepare_next`] made with this `turn`. A turn that was broken off is of no further use.
+    pub fn stream_next(&self, first: f32, block: f32, turn: &mut Turn, s: &mut Scratch, mut sink: impl FnMut(&[f32]) -> bool) -> bool {
+        let gap = std::mem::replace(&mut turn.gap, self.gap);
+        if gap > 0 && !sink(&vec![0.0; gap]) {
+            return false;
+        }
+        let mut gain = std::mem::take(&mut turn.gain);
+        let all = self.run(first, block, turn, s, &mut |w| {
+            gain.apply(w);
+            sink(w)
+        });
+        turn.gain = gain;
+        all
+    }
+
+    fn run(&self, first: f32, block: f32, turn: &mut Turn, s: &mut Scratch, sink: &mut dyn FnMut(&mut Vec<f32>) -> bool) -> bool {
         let (e, v, r) = (self.engine, self.voice, &self.request);
-        let alone = self.parts.len() < 2;
+        // the first sentence of a turn counts as alone: nobody knows yet whether more will follow
+        let alone = self.parts.len() < 2 && turn.said == 0;
         // a sentence alone is sampled close to the mean; sentences of a longer text are sampled freely, and told apart by the Teller
         let (steps, temperature, draws) = if alone { (4, 0.667, 1) } else { (8, 1.0, 4) };
         let guide = self.style.guide * if alone { 1.0 } else { self.style.long_guide };
         let row = if alone { self.style.row } else { self.style.long.unwrap_or(self.style.row) };
         let conds = [row, self.style.hush].map(|row| e.am.cond(v.row, self.lang, row));
         let zero = (guide != 1.0).then(|| e.am.cond(v.row, self.lang, e.meta.zero_style));
-        let mut teller = Teller::new(&e.meta.symbols, v.f0_sd, e.meta.energy_sd);
+        let mut teller = turn.teller.take().unwrap_or_else(|| Teller::new(&e.meta.symbols, v.f0_sd, e.meta.energy_sd));
         for (k, part) in self.parts.iter().enumerate() {
-            let mut rng = Rng::new(r.seed.wrapping_add(k as u64));
+            let mut rng = Rng::new(r.seed.wrapping_add((turn.said + k) as u64));
             let (ph, c) = (&part.symbols, &conds[part.hush as usize]);
             let melody = Melody { f0_mu: v.f0_mu, f0_sd: v.f0_sd, shift: r.pitch * std::f32::consts::LN_2 / 12.0 / v.f0_sd, scale: 1.0, hush: part.hush || ph.contains(&e.meta.whisper) };
             let (h, p, dur) = self.rhythm(ph, c, zero.as_ref(), guide, steps, temperature, teller.draws(draws), &mut teller, &mut rng, s);
@@ -255,7 +291,10 @@ impl Spoken<'_> {
             if !sentence.run(if k == 0 { first } else { block }, block, s, sink) || (part.pause > 0 && !sink(&mut vec![0.0; part.pause])) {
                 return false;
             }
+            turn.hush |= ph.contains(&e.meta.whisper);
         }
+        turn.said += self.parts.len();
+        turn.teller = Some(teller);
         true
     }
 

@@ -22,6 +22,10 @@ Language tags change nothing in the voice, only how a word is read.
 **Streaming.** Every convolution keeps the few frames it needs of the past and waits for the few it needs of the future, so a stream is
 bit for bit the same as one pass. Text, rhythm and pitch of a sentence are computed first, then its sound in blocks.
 
+**Full duplex** carries the state of a turn (random numbers, melodies used, whispering, loudness) from sentence to sentence. A connection takes a
+worker only while a sentence is spoken. Nobody knows yet whether a second sentence follows, so the first is sampled like a lone one; the same
+text sent in one request therefore sounds a little different.
+
 **Long texts** are cut at sentences, and at commas or words past 40 words. From the second sentence on, several rhythms are drawn for each
 and one is picked, so that sentences do not all sound alike.
 

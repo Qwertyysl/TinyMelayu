@@ -48,6 +48,11 @@ sudo systemctl restart nusatts
 Clients then send `Authorization: Bearer <key>`. For streaming, nginx needs `proxy_buffering off`. There is no limit for each client; set one in
 the proxy.
 
+The full-duplex WebSocket needs, in nginx, `proxy_http_version 1.1`, `proxy_set_header Upgrade $http_upgrade`, `proxy_set_header Connection upgrade`
+and `proxy_set_header Host $host`. Caddy needs nothing. For conversations, set `--workers` to the number of people spoken to at once (up to about
+four for each core) and `MemoryMax` to 100 MB plus 25 MB for each worker. The microphone on the page at `/` works only on localhost or with
+HTTPS.
+
 ## One program for any distribution, and ARM64
 
 ```sh

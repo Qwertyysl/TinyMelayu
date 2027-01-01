@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ms">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>NUSATTS dua hala</title>
+<style>
+  :root { color-scheme: light dark; --soft: color-mix(in srgb, CanvasText 12%, Canvas); --on: #0a7a5a }
+  body { font: 17px/1.5 system-ui, sans-serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem }
+  h1 { font-size: 1.4rem; margin: 0 0 .25rem }
+  textarea, select, button, input { font: inherit; border: 1px solid color-mix(in srgb, CanvasText 35%, Canvas); border-radius: .5rem; padding: .5rem .75rem; background: Canvas; color: CanvasText }
+  textarea { width: 100%; box-sizing: border-box; min-height: 8rem }
+  button { cursor: pointer } button:disabled { opacity: .45; cursor: default }
+  #speak { background: var(--on); border-color: var(--on); color: #fff }
+  .row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: .75rem 0 }
+  #said { min-height: 5rem; border-radius: .5rem; background: var(--soft); padding: .75rem }
+  #said span { opacity: .5 } #said .heard { opacity: 1 }
+  meter { width: 8rem } small { opacity: .75 }
+</style>
+<h1>NUSATTS dua hala</h1>
+<small>Teks dihantar sepatah demi sepatah sementara suara dimainkan. Semua suara dijana mesin.</small>
+<p><textarea id="text" aria-label="Teks">Selamat pagi, terima kasih kerana menelefon. Saya boleh bantu semak tempahan, tukar tarikh, atau jawab soalan pasal harga. Kalau you prefer English, that's fine too. Cakap je bila-bila masa, saya akan berhenti dan dengar.</textarea></p>
+<div class="row">
+  <select id="voice" aria-label="Suara"></select>
+  <select id="language" aria-label="Bahasa"><option value="ms">Melayu</option><option value="en-my">Inggeris Malaysia</option></select>
+  <button id="speak" disabled>Cakap</button>
+  <button id="stop" disabled>Sampuk</button>
+</div>
+<div class="row">
+  <label><input type="checkbox" id="mic"> Sampuk dengan suara saya</label>
+  <meter id="level" max="0.2" value="0" hidden></meter>
+</div>
+<p id="said" aria-live="polite"></p>
+<small id="state" role="status">Menyambung…</small>
+<script>
+const $ = id => document.getElementById(id);
+let ws, audio, rate = 24000, at = 0, nodes = [], sentences = [], began = 0, sent = 0, deaf = false, writing, key;
+
+const say = m => ws.send(JSON.stringify(m));
+const playing = () => audio && nodes.length > 0;
+
+function connect() {
+  // a browser cannot send an Authorization header with a WebSocket; the key goes in as a protocol name
+  ws = new WebSocket(new URL('v1/audio/speech/duplex', location.href).href.replace(/^http/, 'ws'), key ? ['nusatts', 'key.' + key] : ['nusatts']);
+  ws.binaryType = 'arraybuffer';
+  let ready = false;
+  ws.onmessage = e => {
+    if (e.data instanceof ArrayBuffer) return deaf || play(new Int16Array(e.data));
+    const m = JSON.parse(e.data);
+    if (m.type === 'ready') {
+      ready = true; rate = m.sample_rate; deaf = false;
+      if (!$('voice').length) m.voices.forEach(v => $('voice').add(new Option({malay_female: 'Perempuan', malay_male: 'Lelaki'}[v] || v, v)));
+      $('speak').disabled = false; $('state').textContent = 'Sedia';
+    } else if (m.type === 'sentence' && !deaf) sentences.push(m);
+    else if (m.type === 'interrupted') deaf = false; // all that comes now is new
+    else if (m.type === 'error') $('state').textContent = m.message;
+  };
+  ws.onclose = () => {
+    $('speak').disabled = true;
+    clearInterval(writing);
+    if (!ready && !key && (key = prompt('Server tidak menerima sambungan. Kunci API, jika ada:'))) return connect();
+    key = ready ? key : undefined;
+    $('state').textContent = 'Sambungan terputus. Muat semula halaman untuk cuba lagi.';
+  };
+}
+
+function play(pcm) {
+  const b = audio.createBuffer(1, pcm.length, rate), c = b.getChannelData(0);
+  for (let i = 0; i < pcm.length; i++) c[i] = pcm[i] / 32768;
+  const n = audio.createBufferSource();
+  n.buffer = b; n.connect(audio.destination);
+  if (at < audio.currentTime + 0.02) {
+    if (!sent) $('state').textContent = `Bunyi pertama selepas ${Math.round(performance.now() - began)} ms`;
+    at = audio.currentTime + 0.05;
+  }
+  n.start(at);
+  n.place = [sent, at]; // where in the turn, when on the clock
+  n.onended = () => nodes = nodes.filter(x => x !== n);
+  nodes.push(n); at += b.duration; sent += b.duration;
+}
+
+// seconds of this turn that were heard
+function heard() {
+  const now = nodes.filter(n => n.place[1] <= audio.currentTime).pop();
+  return now ? now.place[0] + Math.min(audio.currentTime - now.place[1], now.buffer.duration) : nodes.length ? 0 : sent;
+}
+
+function interrupt(why) {
+  if (!playing() && !writing) return;
+  const h = heard();
+  deaf = true; // what is still on its way belongs to the old turn
+  clearInterval(writing); writing = null;
+  nodes.forEach(n => { n.onended = null; n.stop() }); nodes = []; at = 0;
+  say({type: 'interrupt'});
+  sentences = sentences.filter(s => s.start <= h);
+  $('state').textContent = `Disampuk ${why} selepas ${h.toFixed(1)} s`;
+}
+
+$('speak').onclick = async () => {
+  audio ??= new AudioContext();
+  await audio.resume();
+  interrupt('');
+  sentences = []; sent = 0; began = performance.now();
+  say({type: 'config', voice: $('voice').value, language: $('language').value});
+  const words = $('text').value.match(/\S+\s*/g) || [];
+  // 15 words a second, as a language model might write them
+  writing = setInterval(() => {
+    if (words.length) return say({type: 'text', text: words.shift()});
+    say({type: 'flush'}); clearInterval(writing); writing = null;
+  }, 67);
+};
+$('stop').onclick = () => interrupt('dengan butang');
+
+let mic, seen, loud = 0;
+$('mic').onchange = async () => {
+  $('level').hidden = !$('mic').checked;
+  if (!$('mic').checked) { mic?.getTracks().forEach(t => t.stop()); mic = null; return; }
+  try {
+    audio ??= new AudioContext();
+    // echo cancellation takes the page's own voice out; headphones are surer
+    mic = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: false}});
+    seen = audio.createAnalyser(); seen.fftSize = 1024;
+    audio.createMediaStreamSource(mic).connect(seen);
+  } catch (e) {
+    $('mic').checked = false; $('level').hidden = true;
+    $('state').textContent = 'Mikrofon tidak dapat digunakan (perlu localhost atau HTTPS): ' + e.message;
+  }
+};
+
+setInterval(() => {
+  $('stop').disabled = !playing() && !writing;
+  const h = audio ? heard() : 0;
+  $('said').replaceChildren(...sentences.flatMap(s => {
+    const e = document.createElement('span');
+    e.textContent = s.text + ' ';
+    if (s.start < h) e.className = 'heard';
+    return e;
+  }));
+  if (!mic) return;
+  const x = new Float32Array(seen.fftSize);
+  seen.getFloatTimeDomainData(x);
+  const v = Math.sqrt(x.reduce((a, b) => a + b * b, 0) / x.length);
+  $('level').value = v;
+  loud = v > 0.03 ? loud + 1 : 0; // a level, not speech recognition: any loud sound counts
+  if (loud >= 4) interrupt('dengan suara');
+}, 40);
+connect();
+</script>
+</html>

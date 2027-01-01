@@ -8,5 +8,5 @@ pub mod stream;
 pub mod variety;
 pub mod vocoder;
 
-pub use engine::{Engine, Request, Spoken};
+pub use engine::{Engine, Request, Spoken, Turn};
 pub use layers::Scratch;
