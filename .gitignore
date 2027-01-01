@@ -1,0 +1,6 @@
+/target
+/models/*
+!/models/README.md
+__pycache__/
+*.pt
+*.onnx
