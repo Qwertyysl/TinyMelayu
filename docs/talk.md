@@ -41,11 +41,11 @@ One program does it all, in Rust: the page, the ear and the language model. Noth
 
 ```sh
 cargo build --release && scripts/build-site.sh
-target/release/nusatts-talk trim gemma-4-E2B_q4_0-it.gguf models/gemma-ms-en.keep small.gguf
-LLM=small.gguf EAR=ear LLM_NAME="Gemma 4 E2B kecil" target/release/nusatts-talk                # http://127.0.0.1:8090
+scripts/get-ai.sh                     # fetches 3.4 GB, keeps 1.4; git does not hold the language model and the speech recognition
+LLM=models/ai/small.gguf EAR=models/ai/ear LLM_NAME="Gemma 4 E2B kecil" target/release/nusatts-talk        # http://127.0.0.1:8090
 ```
 
-`ear` is a folder with the five files that the workflow fetches in "Fetch the speech recognition". Without `EAR` one can only type.
+Without `EAR` one can only type.
 `TALK_KEY` is the password, `PORT` the port, `THREADS` how many processors the language model uses (all, if not given). After `LLM_IDLE` minutes
 without a question (10) the language model's memory is given back; it is opened again when someone talks.
 
