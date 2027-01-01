@@ -6,7 +6,9 @@ what the acoustic model was trained on. Words the table lacks are read by learne
 """
 import collections
 import json
+import math
 import os
+import random
 import re
 import sys
 from multiprocessing import Pool
@@ -48,7 +50,7 @@ def align(pairs, rounds=6):
                         x = tuple(ph[j:j + k])
                         q = LOG.get((w[i], x), None) if r else None
                         if q is None:
-                            q = -4.0 - 2.5 * k if k != 1 else __import__("math").log(p.get((w[i], x), 1e-5) + 1e-6)
+                            q = -4.0 - 2.5 * k if k != 1 else math.log(p.get((w[i], x), 1e-5) + 1e-6)
                         s = best[i][j] + q
                         if s > best[i + 1][j + k]:
                             best[i + 1][j + k], back[i + 1][j + k] = s, k
@@ -61,7 +63,6 @@ def align(pairs, rounds=6):
             if best[n][m] > -1e8:
                 out.append((w, seg))
                 cnt.update(zip(w, seg))
-        import math
         t = collections.Counter()
         for (c, x), v in cnt.items():
             t[c] += v
@@ -127,7 +128,6 @@ def main():
     common = {w.strip().lower() for w in open(f"{lex}/en-common.txt")}
     more = {w.strip() for w in open(f"{lex}/en-more.txt")}
     cmu = {ln.split(" ", 1)[0].split("(")[0].lower() for ln in open(f"{lex}/cmudict.dict", encoding="utf-8", errors="ignore")}
-    sys.path.insert(0, R)
     from tinytts import g2p_ms as g
     extra = {"u-turn", "check-in"} | g.NOT_MALAY | g.STEMS | g.LOOKS_MALAY
     words = sorted(w for w in common | more | cmu | extra if w and w.isascii())
@@ -157,13 +157,9 @@ def main():
     pairs = [(w, ipa[w]) for w in words if re.fullmatch(r"[a-z']{2,}", w) and ipa[w] and " " not in ipa[w]]
     train = [p for i, p in enumerate(pairs) if i % 20]
     held = [p for i, p in enumerate(pairs) if i % 20 == 0]
-    with Pool(1) as _:
-        pass
-    import random
     random.Random(0).shuffle(train)
     al = align(train)
     keep = rules(al)
-    import difflib  # noqa: F401
     ok = sum(apply(keep, w) == x for w, x in held)
     strip = lambda s: s.replace("ˈ", "").replace("ˌ", "")  # noqa: E731
     ok2 = sum(strip(apply(keep, w)) == strip(x) for w, x in held)

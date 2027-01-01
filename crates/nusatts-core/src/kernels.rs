@@ -4,8 +4,10 @@ use std::sync::OnceLock;
 
 /// Outputs in a panel of weights.
 pub const NR: usize = 16;
-/// Frames multiplied at a time.
+/// Frames multiplied at a time: as many as leave registers for the weights.
 const MR: usize = 6;
+#[cfg(target_arch = "x86_64")]
+const MR_512: usize = 14;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Isa {
@@ -76,8 +78,10 @@ macro_rules! dispatch {
     };
 }
 
+/// `M` frames times one panel. `x` holds `M * inputs` numbers, `panel` `inputs * NR`, and `M * NR` are written to `out`.
 #[inline(always)]
-fn block<const F: bool, const M: usize>(x: &[f32], inputs: usize, panel: &[f32]) -> [[f32; NR]; M] {
+#[cfg_attr(target_arch = "aarch64", allow(dead_code))]
+fn block<const M: usize>(x: &[f32], inputs: usize, panel: &[f32], out: &mut [[f32; NR]]) {
     let mut acc = [[0f32; NR]; M];
     let rows: [&[f32]; M] = std::array::from_fn(|m| &x[m * inputs..][..inputs]);
     for (k, w) in panel.chunks_exact(NR).take(inputs).enumerate() {
@@ -85,34 +89,138 @@ fn block<const F: bool, const M: usize>(x: &[f32], inputs: usize, panel: &[f32])
         for m in 0..M {
             let v = rows[m][k];
             for j in 0..NR {
-                acc[m][j] = fma::<F>(v, w[j], acc[m][j]);
+                acc[m][j] = fma::<PLAIN_FMA>(v, w[j], acc[m][j]);
             }
         }
     }
-    acc
+    out[..M].copy_from_slice(&acc);
 }
 
-#[inline(always)]
-fn panel_mul_body<const F: bool>(x: &[f32], inputs: usize, panel: &[f32], y: &mut [f32], outputs: usize, at: usize) {
-    let t = x.len() / inputs;
-    let n = (outputs - at).min(NR);
-    let mut r = 0;
-    while r + MR <= t {
-        let a = block::<F, MR>(&x[r * inputs..], inputs, panel);
-        for (m, a) in a.iter().enumerate() {
-            y[(r + m) * outputs + at..][..n].copy_from_slice(&a[..n]);
+#[cfg(target_arch = "x86_64")]
+mod x86 {
+    use super::NR;
+    use std::arch::x86_64::*;
+
+    /// # Safety
+    /// The CPU has AVX-512F.
+    #[target_feature(enable = "avx512f")]
+    pub unsafe fn block512<const M: usize>(x: &[f32], inputs: usize, panel: &[f32], out: &mut [[f32; NR]]) {
+        assert!(x.len() >= M * inputs && panel.len() >= inputs * NR && out.len() >= M);
+        let (x, w) = (x.as_ptr(), panel.as_ptr());
+        let mut acc = [_mm512_setzero_ps(); M];
+        for k in 0..inputs {
+            // SAFETY: k < inputs and m < M, within the lengths checked above; the same holds for every access below.
+            let v = _mm512_loadu_ps(w.add(k * NR));
+            let mut m = 0;
+            while m < M {
+                acc[m] = _mm512_fmadd_ps(_mm512_set1_ps(*x.add(m * inputs + k)), v, acc[m]);
+                m += 1;
+            }
         }
-        r += MR;
+        let mut m = 0;
+        while m < M {
+            _mm512_storeu_ps(out.as_mut_ptr().add(m).cast(), acc[m]);
+            m += 1;
+        }
     }
-    while r < t {
-        let a = block::<F, 1>(&x[r * inputs..], inputs, panel);
-        y[r * outputs + at..][..n].copy_from_slice(&a[0][..n]);
-        r += 1;
+
+    /// # Safety
+    /// The CPU has AVX2 and FMA.
+    #[target_feature(enable = "avx2,fma")]
+    pub unsafe fn block256<const M: usize>(x: &[f32], inputs: usize, panel: &[f32], out: &mut [[f32; NR]]) {
+        assert!(x.len() >= M * inputs && panel.len() >= inputs * NR && out.len() >= M);
+        let (x, w) = (x.as_ptr(), panel.as_ptr());
+        let (mut lo, mut hi) = ([_mm256_setzero_ps(); M], [_mm256_setzero_ps(); M]);
+        for k in 0..inputs {
+            // SAFETY: as above.
+            let (a, b) = (_mm256_loadu_ps(w.add(k * NR)), _mm256_loadu_ps(w.add(k * NR + 8)));
+            let mut m = 0;
+            while m < M {
+                let v = _mm256_broadcast_ss(&*x.add(m * inputs + k));
+                lo[m] = _mm256_fmadd_ps(v, a, lo[m]);
+                hi[m] = _mm256_fmadd_ps(v, b, hi[m]);
+                m += 1;
+            }
+        }
+        let mut m = 0;
+        while m < M {
+            let p: *mut f32 = out.as_mut_ptr().add(m).cast();
+            _mm256_storeu_ps(p, lo[m]);
+            _mm256_storeu_ps(p.add(8), hi[m]);
+            m += 1;
+        }
     }
 }
-dispatch! {
-    /// One panel: `y[t][at..at + NR] = sum_k x[t][k] * panel[k]` for every frame `t`.
-    pub fn panel_mul(x: &[f32], inputs: usize, panel: &[f32], y: &mut [f32], outputs: usize, at: usize) = panel_mul_body
+
+#[cfg(target_arch = "aarch64")]
+mod arm {
+    use super::NR;
+    use std::arch::aarch64::*;
+
+    /// # Safety
+    /// None beyond the lengths, which are checked: every ARM64 CPU has NEON.
+    pub unsafe fn block_neon<const M: usize>(x: &[f32], inputs: usize, panel: &[f32], out: &mut [[f32; NR]]) {
+        assert!(x.len() >= M * inputs && panel.len() >= inputs * NR && out.len() >= M);
+        let (x, w) = (x.as_ptr(), panel.as_ptr());
+        let mut acc = [[vdupq_n_f32(0.0); 4]; M];
+        for k in 0..inputs {
+            // SAFETY: k < inputs and m < M, within the lengths checked above.
+            let v = [vld1q_f32(w.add(k * NR)), vld1q_f32(w.add(k * NR + 4)), vld1q_f32(w.add(k * NR + 8)), vld1q_f32(w.add(k * NR + 12))];
+            let mut m = 0;
+            while m < M {
+                let b = vdupq_n_f32(*x.add(m * inputs + k));
+                acc[m][0] = vfmaq_f32(acc[m][0], v[0], b);
+                acc[m][1] = vfmaq_f32(acc[m][1], v[1], b);
+                acc[m][2] = vfmaq_f32(acc[m][2], v[2], b);
+                acc[m][3] = vfmaq_f32(acc[m][3], v[3], b);
+                m += 1;
+            }
+        }
+        for m in 0..M {
+            for j in 0..4 {
+                vst1q_f32(out[m].as_mut_ptr().add(4 * j), acc[m][j]);
+            }
+        }
+    }
+}
+
+/// Calls `$f` with the const number of frames that equals `$m`.
+macro_rules! with_frames {
+    (all $m:expr, [$($n:literal)*], $f:tt, $x:expr, $i:expr, $p:expr, $o:expr) => {
+        match $m { $($n => with_frames!(arm $n, $f, $x, $i, $p, $o),)* _ => unreachable!() }
+    };
+    (arm $n:literal, [$($f:ident)::+], $x:expr, $i:expr, $p:expr, $o:expr) => { $($f)::+::<$n>($x, $i, $p, $o) };
+    ($m:expr, [$($n:literal)*], $($f:ident)::+, $x:expr, $i:expr, $p:expr, $o:expr) => {
+        with_frames!(all $m, [$($n)*], [$($f)::+], $x, $i, $p, $o)
+    };
+}
+
+/// One panel: `y[t][at..at + NR] = sum_k x[t][k] * panel[k]` for every frame `t`.
+pub fn panel_mul(x: &[f32], inputs: usize, panel: &[f32], y: &mut [f32], outputs: usize, at: usize) {
+    let n = (outputs - at).min(NR);
+    let mut out = [[0f32; NR]; 16];
+    #[cfg(target_arch = "x86_64")]
+    let most = if isa() == Isa::Avx512 { MR_512 } else { MR };
+    #[cfg(not(target_arch = "x86_64"))]
+    let most = MR;
+    for (x, y) in x.chunks(most * inputs).zip(y.chunks_mut(most * outputs)) {
+        let m = x.len() / inputs;
+        match isa() {
+            // SAFETY: isa() returned the set only after checking that the CPU has it.
+            #[cfg(target_arch = "x86_64")]
+            Isa::Avx512 => unsafe { with_frames!(m, [1 2 3 4 5 6 7 8 9 10 11 12 13 14], x86::block512, x, inputs, panel, &mut out) },
+            #[cfg(target_arch = "x86_64")]
+            Isa::Avx2 => unsafe { with_frames!(m, [1 2 3 4 5 6], x86::block256, x, inputs, panel, &mut out) },
+            // SAFETY: NEON is part of ARM64.
+            #[cfg(target_arch = "aarch64")]
+            Isa::Plain => unsafe { with_frames!(m, [1 2 3 4 5 6], arm::block_neon, x, inputs, panel, &mut out) },
+            #[cfg(not(target_arch = "aarch64"))]
+            Isa::Plain => with_frames!(m, [1 2 3 4 5 6], block, x, inputs, panel, &mut out),
+        }
+        for (y, o) in y.chunks_exact_mut(outputs).zip(&out) {
+            y[at..at + n].copy_from_slice(&o[..n]);
+        }
+    }
 }
 
 #[inline(always)]
