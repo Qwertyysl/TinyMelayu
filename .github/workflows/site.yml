@@ -1,0 +1,48 @@
+# Builds and checks the web page on every push, and puts it on GitHub Pages from main.
+# Needed once: Settings > Pages > Build and deployment > Source: GitHub Actions.
+name: Site
+on:
+  push:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 19 * * *" # every night in Malaysia: is there a newer voice model?
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown && rustup default stable
+      - run: cargo build --release --locked
+      - run: cargo test --workspace --locked
+      - name: Take the newest voice model
+        run: scripts/get-model.sh || echo "::warning::The newest model could not be used; the page keeps the one in the repository."
+      - run: scripts/build-site.sh
+      - name: The page's engine must sound as the program does
+        run: node scripts/check-web.mjs target/site/engine-*.wasm models/nusatts.ntts target/release/nusatts
+      - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: target/site
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v5
