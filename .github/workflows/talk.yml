@@ -10,10 +10,12 @@ on:
         description: How long it stays open
         type: choice
         options: ["30", "15", "60"]
+        default: "30"
       model:
         description: Language model
         type: choice
         options: [Gemma 4 E2B kecil, Gemma 4 E2B, SEA-LION v5 E2B]
+        default: Gemma 4 E2B kecil
   push:
     paths: [.github/workflows/talk.yml, scripts/talk.mjs, scripts/ear.mjs, scripts/check-talk.mjs, scripts/trim-gemma.py, models/gemma-ms-en.keep]
 
@@ -30,6 +32,7 @@ jobs:
     timeout-minutes: 85
     env:
       TALK_KEY: ${{ secrets.TALK_KEY }}
+      MINUTES: ${{ inputs.minutes || '30' }} # GitHub's phone app can start this without sending the choices
       LLM_NAME: ${{ inputs.model || 'Gemma 4 E2B kecil' }}
     steps:
       - name: Is there a password?
@@ -109,7 +112,7 @@ jobs:
           [ -n "$link" ] || { cat "$RUNNER_TEMP/tunnel.log"; exit 1; }
           echo "::notice title=Talk here::$link"
           echo "## [$link]($link)
-          Open for ${{ inputs.minutes }} minutes. The page asks for the password you saved as TALK_KEY." >>"$GITHUB_STEP_SUMMARY"
+          Open for $MINUTES minutes. The page asks for the password you saved as TALK_KEY." >>"$GITHUB_STEP_SUMMARY"
       - name: Stay open
         if: github.event_name == 'workflow_dispatch'
-        run: sleep "$(( ${{ inputs.minutes }} * 60 ))"
+        run: sleep "$(( MINUTES * 60 ))"

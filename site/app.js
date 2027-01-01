@@ -400,10 +400,10 @@ async function talking() {
   mode(true); halt(); audio ??= new AudioContext(); audio.resume(); buttons();
   try {
     state('Membuka mikrofon…');
+    // a clock of its own, since that of the voice is stopped when the voice is interrupted; made here, while the press of the button counts
+    m.clock = new AudioContext(); m.clock.resume();
     m.stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}});
     if (mic !== m) return m.stream.getTracks().forEach(t => t.stop());
-    // a clock of its own, since that of the voice is stopped when the voice is interrupted
-    m.clock = new AudioContext(); m.clock.resume();
     const tap = URL.createObjectURL(new Blob([TAP], {type: 'text/javascript'}));
     await m.clock.audioWorklet.addModule(tap); URL.revokeObjectURL(tap);
     if (mic !== m) return;
