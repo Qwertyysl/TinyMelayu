@@ -67,6 +67,9 @@ fn spell_out(codes: &[u8], out: &mut String) {
 
 /// A lower-case word -> IPA.
 pub fn read(w: &str) -> String {
+    if let Some(r) = crate::lists::lists().modern.get(w) {
+        return r.to_string();
+    }
     let mut out = String::new();
     if let Some((_, c)) = find(w) {
         spell_out(c, &mut out);

@@ -93,7 +93,7 @@ pub fn mixed(k: &str) -> Option<(String, String, String)> {
         let suf = if parts.len() > 1 && l.suf_read.contains_key(parts[parts.len() - 1]) { parts.pop().unwrap_or("") } else { "" };
         return (!(pre.is_empty() && suf.is_empty()) && parts.iter().all(|p| english(p))).then(|| (pre.into(), parts.join("-"), suf.into()));
     }
-    let english = |w: &str| w.chars().count() >= 4 && !is_ms(w) && (l.stems.contains(w) || l.not_malay.contains(w) || (common(w) && !malay_shaped(w)));
+    let english = |w: &str| w.chars().count() >= 4 && !is_ms(w) && (l.stems.contains(w) || l.not_malay.contains(w) || l.modern.contains_key(w) || (common(w) && !malay_shaped(w)));
     for pre in ["", "memper", "diper", "meng", "mem", "men", "ber", "ter", "nge", "me", "di"] {
         for suf in ["", "kannya", "kanlah", "kan", "nya", "lah", "kah"] {
             if let Some(w) = k.strip_prefix(pre).and_then(|r| r.strip_suffix(suf)).filter(|w| !(pre.is_empty() && suf.is_empty()) && english(w)) {
@@ -165,8 +165,11 @@ fn guess(words: &[&str], i: usize, lang: Lang) -> Guess {
     if initials(words[i]) || letter(words, i) {
         return Sure(Tag::Abc);
     }
-    if l.not_malay.contains(k) {
+    if l.not_malay.contains(k) || l.modern.contains_key(k) {
         return Sure(Tag::En);
+    }
+    if mixed(k).is_some_and(|(_, stem, _)| l.modern.contains_key(stem.as_str())) {
+        return Sure(Tag::Mix);
     }
     if k.trim_end_matches('h').len() < k.len() && k.trim_end_matches('h').bytes().all(|c| c == b's') && k.starts_with('s') {
         return Sure(Tag::Hush);

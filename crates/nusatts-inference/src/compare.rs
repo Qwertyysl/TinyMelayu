@@ -40,7 +40,7 @@ impl Difference {
             let noise = Acoustic::noise(ph.len(), 0.667, &mut Rng::new(r.seed + k as u64));
             let melody = Melody { f0_mu: x.voice.f0_mu, f0_sd: x.voice.f0_sd, shift: 0.0, scale: 1.0, hush: false };
             let mut side = |e: &Engine, row: (usize, usize)| {
-                let c = e.am.cond(row.0, x.lang, row.1);
+                let c = e.am.cond(row.0, part.lang, row.1);
                 let h = e.am.encode(ph, &c, s);
                 let p = e.am.prosody(&h, &c, noise.clone(), 4, None, s);
                 (c, h, p)

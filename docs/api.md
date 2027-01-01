@@ -26,7 +26,7 @@
 | `pause` | the silence between sentences, times the usual | 1 |
 | `seed` | a whole number; the same one gives the same audio | 7 |
 
-Use `language` for the language that most of the text is in. Vocal sounds go in the text: `Alamak [laugh] betul ke?`
+Use `language` for the language that most of the text is in. With `ms`, a sentence that is all English is still spoken as Malaysian English. Vocal sounds go in the text: `Alamak [laugh] betul ke?`
 
 Answers carry `x-audio-seconds` and, unless streamed, `x-synthesis-seconds`. A streamed WAV has the largest possible length in its header, because
 the real one is not known yet. Errors are `{"error": {"message": "…"}}`: 400 or 422 for a request that cannot be spoken, 401 without the right key,

@@ -34,7 +34,13 @@ for what those people said, not a description of it. Change them only if Malay l
 The same listener was asked about the language model's wording: its plainer, more formal Malay sounded better in this voice than instructions to write
 colloquially (kau, tak, nak throughout), so the formal instructions in `site/app.js` stay.
 
-Only short forms of chats were added (`data/ms-chat.txt`): nk, xde, bnyk, mmg. They change the words, not how a word is read.
+Two things were added. Short forms of chats (`data/ms-chat.txt`: nk, xde, bnyk, mmg) change the words, not how a word is read.
+
+`data/en-modern.txt` holds about a hundred newer English words that the reference takes for Malay and reads as they are spelt (livestream as
+li-ve-stre-am, bitcoin as bit-choin, selfie, hashtag, influencer) or that no table has. They get the readings of espeak-ng's American voice, the
+source of all other English words here. And a sentence of a Malay text that is all English is spoken with the model's Malaysian English setting. The
+same listener compared one mixed and one English text, before and after, and preferred the result of both changes. Connected English (weak forms
+of a, to, my, can) was offered too and not picked; the voice was not trained on it.
 
 ## Precision
 

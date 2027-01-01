@@ -64,6 +64,18 @@ pub fn analyse(text: &str, lang: Lang) -> Vec<Token> {
     words.into_iter().zip(tags).map(|(w, tag)| Token { word: w.to_string(), tag }).collect()
 }
 
+/// The language to speak a sentence in: Malaysian English for one that is all English although Malay was asked for, else what was asked for.
+/// Numbers and marks decide nothing, and fewer than three English words are too few to tell.
+pub fn spoken_in(sentence: &str, asked: Lang) -> Lang {
+    let words: Vec<&str> = sentence.split_whitespace().filter(|w| !w.starts_with('<') && !w.contains(|c: char| c.is_ascii_digit())).collect();
+    let tags = analyse(&clean(&words.join(" ")), asked);
+    let count = |t| tags.iter().filter(|w| w.tag == t).count();
+    if count(tag::Tag::En) >= 3 && count(tag::Tag::Ms) + count(tag::Tag::Mix) == 0 {
+        return Lang::EnMy;
+    }
+    asked
+}
+
 /// Text -> IPA with stress marks and punctuation.
 pub fn phonemize(text: &str, lang: Lang) -> String {
     use tag::Tag;

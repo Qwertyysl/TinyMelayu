@@ -33,6 +33,8 @@ pub struct Lists {
     pub sure: Map,
     /// Short forms of chats that the reference does not know (data/ms-chat.txt), for Malay lines only.
     pub chat: Map,
+    /// English words that the reference takes for Malay, or that no table has, and how they are read (data/en-modern.txt).
+    pub modern: Map,
 }
 
 pub fn lists() -> &'static Lists {
@@ -77,6 +79,7 @@ pub fn lists() -> &'static Lists {
             lost: map("LOST"),
             letters: map("LETTERS"),
             sure: map("SURE"),
+            modern: include_str!("../data/en-modern.txt").lines().filter_map(|l| l.split_once('\t')).collect(),
             chat: include_str!("../data/ms-chat.txt").lines().filter_map(|l| l.split_once('\t')).collect(),
         }
     })

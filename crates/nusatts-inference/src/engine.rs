@@ -8,7 +8,7 @@ use crate::vocoder::{Vocoder, SR};
 use anyhow::{ensure, Context, Result};
 use nusatts_audio::{level, Gain};
 use nusatts_core::Container;
-use nusatts_phonemizer::{first_sentence, pieces, symbols, user_marks, Lang};
+use nusatts_phonemizer::{first_sentence, pieces, spoken_in, symbols, user_marks, Lang};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -107,6 +107,8 @@ pub(crate) struct Part {
     pause: usize,
     /// It follows a whispered sentence of the text, so it is whispered too.
     hush: bool,
+    /// The model's row of its language: an English sentence in a Malay text is spoken as Malaysian English.
+    pub lang: usize,
 }
 
 /// What one sentence hands on to the next in a text that is spoken while it is still being written.
@@ -135,7 +137,6 @@ pub struct Spoken<'a> {
     engine: &'a Engine,
     pub(crate) voice: &'a Voice,
     pub(crate) style: &'a Style,
-    pub(crate) lang: usize,
     pub(crate) parts: Vec<Part>,
     /// The silence after the last part, if more should follow.
     gap: usize,
@@ -191,7 +192,8 @@ impl Engine {
     /// The same for the next sentence or sentences of a turn.
     pub fn prepare_next(&self, r: &Request, turn: &Turn) -> Result<Spoken<'_>, String> {
         let voice = self.meta.voices.get(&r.voice).ok_or_else(|| format!("unknown voice {:?}: {}", r.voice, self.voices().collect::<Vec<_>>().join(", ")))?;
-        let lang = self.meta.langs.iter().position(|l| l == r.lang.name()).ok_or_else(|| format!("this model does not speak {}", r.lang.name()))?;
+        let row = |lang: Lang| self.meta.langs.iter().position(|l| l == lang.name()).ok_or_else(|| format!("this model does not speak {}", lang.name()));
+        row(r.lang)?;
         let name = r.style.as_deref().unwrap_or("plain").split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
         let name = ALIASES.iter().find(|(a, _)| *a == name).map_or(name.as_str(), |(_, b)| b);
         let name = if matches!(name, "" | "neutral" | "calm" | "normal" | "biasa") { "plain" } else { name };
@@ -211,7 +213,9 @@ impl Engine {
         let marked = pieces(&text, LONGEST);
         let (mut parts, mut hush) = (vec![], turn.hush);
         for p in &marked {
-            let ids: Vec<u32> = symbols(p, r.lang, |m| self.ids.contains_key(m)).iter().filter_map(|s| self.ids.get(s).copied()).collect();
+            let lang = spoken_in(p, r.lang);
+            let ids: Vec<u32> = symbols(p, lang, |m| self.ids.contains_key(m)).iter().filter_map(|s| self.ids.get(s).copied()).collect();
+            let lang = row(lang)?;
             let mut rest = &ids[..];
             let pause = if p.ends_with(',') { PAUSES.0 } else { PAUSES.1 };
             while !rest.is_empty() {
@@ -220,7 +224,7 @@ impl Engine {
                 let mut symbols = vec![self.meta.lead];
                 symbols.extend_from_slice(&rest[..cut]);
                 rest = &rest[cut..];
-                parts.push(Part { symbols, pause: (pause * r.pause * SR) as usize, hush });
+                parts.push(Part { symbols, pause: (pause * r.pause * SR) as usize, hush, lang });
             }
             hush |= ids.contains(&self.meta.whisper);
         }
@@ -228,7 +232,7 @@ impl Engine {
             return Err("the text has nothing that can be spoken".into());
         }
         let gap = parts.last_mut().map_or(0, |p| std::mem::take(&mut p.pause));
-        Ok(Spoken { engine: self, voice, style, lang, parts, gap, request: r.clone() })
+        Ok(Spoken { engine: self, voice, style, parts, gap, request: r.clone() })
     }
 
     /// Where the first sentence of a text that is still being written ends; None while that is not certain.
@@ -285,12 +289,18 @@ impl Spoken<'_> {
         let (steps, temperature, draws) = if alone { (4, 0.667, 1) } else { (8, 1.0, 4) };
         let guide = self.style.guide * if alone { 1.0 } else { self.style.long_guide };
         let row = if alone { self.style.row } else { self.style.long.unwrap_or(self.style.row) };
-        let conds = [row, self.style.hush].map(|row| e.am.cond(v.row, self.lang, row));
-        let zero = (guide != 1.0).then(|| e.am.cond(v.row, self.lang, e.meta.zero_style));
+        // for each language that the sentences are in
+        let conds: Vec<_> = (0..e.meta.langs.len())
+            .map(|lang| {
+                let of = |row| e.am.cond(v.row, lang, row);
+                self.parts.iter().any(|p| p.lang == lang).then(|| ([row, self.style.hush].map(of), (guide != 1.0).then(|| of(e.meta.zero_style))))
+            })
+            .collect();
         let mut teller = turn.teller.take().unwrap_or_else(|| Teller::new(&e.meta.symbols, v.f0_sd, e.meta.energy_sd));
         for (k, part) in self.parts.iter().enumerate() {
             let mut rng = Rng::new(r.seed.wrapping_add((turn.said + k) as u64));
-            let (ph, c) = (&part.symbols, &conds[part.hush as usize]);
+            let (c, zero) = conds[part.lang].as_ref().expect("made for every sentence's language");
+            let (ph, c) = (&part.symbols, &c[part.hush as usize]);
             let melody = Melody { f0_mu: v.f0_mu, f0_sd: v.f0_sd, shift: r.pitch * std::f32::consts::LN_2 / 12.0 / v.f0_sd, scale: 1.0, hush: part.hush || ph.contains(&e.meta.whisper) };
             let (h, p, dur) = self.rhythm(ph, c, zero.as_ref(), guide, steps, temperature, teller.draws(draws), &mut teller, &mut rng, s);
             let frames = e.am.frames(&h, &p, &dur, c, melody, s);
