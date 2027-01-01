@@ -103,7 +103,11 @@ async fn next(s: &mut Socket) -> Option<Value> {
     loop {
         match tokio::time::timeout(Duration::from_secs(15), s.next()).await.expect("an answer in time") {
             Some(Ok(Message::Text(t))) => return Some(serde_json::from_str(&t).unwrap()),
-            Some(Ok(Message::Close(_)) | Err(_)) | None => return None,
+            Some(Ok(Message::Close(_))) => {
+                s.next().await; // sends the answer to it, as a browser does by itself
+                return None;
+            }
+            Some(Err(_)) | None => return None,
             _ => {}
         }
     }
@@ -227,6 +231,27 @@ async fn hears() {
         let _ = new.send(sound(0, 12_000)).await;
     }
     assert!(all(&mut new).await.is_empty());
+}
+
+#[tokio::test]
+async fn ends_are_proper_ends() {
+    let (at, _, _site) = start(None).await;
+    let sound = || Message::binary(vec![0; 24_000]);
+    for (way, first, flood) in [("/ear", json!({}), 0), ("/ear", json!({}), 12), ("/chat", ask("long"), 0)] {
+        let mut s = open(&at, way, first).await;
+        next(&mut s).await;
+        for _ in 0..flood {
+            s.send(sound()).await.unwrap(); // too much at once: the server hangs up
+        }
+        if flood == 0 {
+            s.close(None).await.unwrap();
+        }
+        let mut closed = false;
+        while let Some(m) = s.next().await {
+            closed |= matches!(m.expect("no broken connection"), Message::Close(_));
+        }
+        assert!(closed, "{way}");
+    }
 }
 
 #[tokio::test]

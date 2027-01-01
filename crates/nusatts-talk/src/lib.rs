@@ -34,6 +34,7 @@ use tokio::time::{sleep, timeout, Instant};
 const LATE: Duration = Duration::from_secs(10);
 /// A client that takes nothing for so long is given up.
 const STUCK: Duration = Duration::from_secs(30);
+const GOODBYE: Duration = Duration::from_secs(1);
 /// Makes guessing the password slow.
 const WRONG: Duration = Duration::from_secs(1);
 const CLIENTS: usize = 16;
@@ -208,9 +209,20 @@ impl Client {
         loop {
             match self.0.recv().await {
                 Some(Ok(Message::Binary(b))) => return Some(b),
-                Some(Ok(Message::Close(_)) | Err(_)) | None => return None,
+                Some(Ok(Message::Close(_))) => {
+                    // the answer to it goes out with the next look
+                    let _ = timeout(GOODBYE, self.0.recv()).await;
+                    return None;
+                }
+                Some(Err(_)) | None => return None,
                 Some(Ok(_)) => {}
             }
+        }
+    }
+    /// Says goodbye and waits for the answer: with something of the client's still unread, the connection would break instead of end.
+    async fn close(&mut self) {
+        if self.send(Message::Close(None)).await {
+            let _ = timeout(GOODBYE, async { while matches!(self.0.recv().await, Some(Ok(_))) {} }).await;
         }
     }
     async fn gone(&mut self) {
@@ -241,14 +253,14 @@ async fn open<F: std::future::Future<Output = ()> + Send + 'static>(app: Arc<App
             }
         });
         let Ok(ask) = first.await else {
-            c.send(Message::Close(None)).await;
+            c.close().await;
             return;
         };
         let Some(ask) = ask else { return };
         if !app.allows(ask.key.as_str().unwrap_or_default()) {
             sleep(WRONG).await;
             c.tell(json!({"error": "key"})).await;
-            c.send(Message::Close(None)).await;
+            c.close().await;
             return;
         }
         way(app, c, ask).await;
@@ -325,7 +337,7 @@ async fn answer(app: Arc<App>, mut c: Client, ask: Ask) {
     } else {
         c.tell(json!({"error": "bad"})).await;
     }
-    c.send(Message::Close(None)).await;
+    c.close().await;
 }
 
 async fn hear(app: Arc<App>, mut c: Client, _: Ask) {
@@ -370,5 +382,5 @@ async fn hear(app: Arc<App>, mut c: Client, _: Ask) {
             }
         }
     }
-    c.send(Message::Close(None)).await;
+    c.close().await;
 }
