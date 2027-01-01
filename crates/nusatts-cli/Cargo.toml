@@ -4,5 +4,17 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[[bin]]
+name = "nusatts"
+path = "src/main.rs"
+
 [dependencies]
 anyhow = { workspace = true }
+serde_json = { workspace = true }
+nusatts-audio = { workspace = true }
+nusatts-convert = { workspace = true }
+nusatts-core = { workspace = true }
+nusatts-inference = { workspace = true }
+nusatts-phonemizer = { workspace = true }
+nusatts-server = { workspace = true }
+lexopt = "0.3"

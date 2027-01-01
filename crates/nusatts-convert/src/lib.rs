@@ -34,8 +34,9 @@ pub struct Options {
     pub vocoder: Precision,
     /// Styles to keep besides plain speech: `all`, `few`, `none`, or a list separated by `;`.
     pub styles: String,
-    /// Accept checkpoints other than the revision this was written for.
-    pub any_revision: bool,
+    /// The revision the files were downloaded from, for newer ones than [`REVISION`]; whoever downloads them checks that they are whole.
+    /// None: the files must be those of [`REVISION`], and are checked here.
+    pub revision: Option<String>,
 }
 
 struct Am<'a>(&'a Checkpoint);
@@ -125,8 +126,8 @@ pub fn convert(opt: &Options) -> Result<()> {
     let am_file = Checkpoint::open(opt.input.join("am.pt"))?;
     let voc_file = Checkpoint::open(opt.input.join("voc.pt"))?;
     let (am_sha, voc_sha) = (sha256(am_file.bytes()), sha256(voc_file.bytes()));
-    if !opt.any_revision {
-        ensure!(am_sha == AM_SHA256 && voc_sha == VOC_SHA256, "these checkpoints are not revision {REVISION} of {SOURCE} (use --any-revision to convert them all the same)");
+    if opt.revision.is_none() {
+        ensure!(am_sha == AM_SHA256 && voc_sha == VOC_SHA256, "these checkpoints are not those of revision {REVISION} of {SOURCE}: name theirs with --revision");
     }
     let (meta, styles) = (read_json(&opt.input.join("meta.json"))?, read_json(&opt.input.join("styles.json"))?);
     for (k, v) in [("d_text", 384.0), ("text_layers", 6.0), ("text_heads", 4.0), ("text_ff", 1152.0), ("d_pros", 256.0), ("pros_layers", 6.0), ("pros_steps", 4.0), ("d_dec", 512.0), ("dec_layers", 10.0), ("d_f0", 192.0),
@@ -321,7 +322,7 @@ pub fn convert(opt: &Options) -> Result<()> {
         "mel_mean": am_file.number(&["config", "mel_mean"])?, "mel_std": am_file.number(&["config", "mel_std"])?, "energy_sd": meta["en_sd"],
         "lead": am_file.number(&["config", "lead"])? as u64, "whisper": am_file.number(&["config", "whisper"])? as u64,
         "parameters": o.parameters, "precision": {"acoustic": name(pa), "vocoder": name(pv)},
-        "source": {"model": SOURCE, "license": "Apache-2.0", "revision": if opt.any_revision { Json::Null } else { REVISION.into() }, "am_sha256": am_sha, "voc_sha256": voc_sha},
+        "source": {"model": SOURCE, "license": "Apache-2.0", "revision": opt.revision.as_deref().unwrap_or(REVISION), "am_sha256": am_sha, "voc_sha256": voc_sha},
     });
     o.w.save(&opt.output, meta).with_context(|| format!("cannot write {}", opt.output.display()))
 }

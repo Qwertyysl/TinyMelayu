@@ -1,7 +1,11 @@
-//! Tiny-TTS inference in Rust: phoneme symbols to waveform, in blocks.
+//! Tiny-TTS inference in Rust: text to waveform, in blocks.
 pub mod acoustic;
+pub mod engine;
 pub mod layers;
 pub mod rng;
 pub mod stream;
 pub mod variety;
 pub mod vocoder;
+
+pub use engine::{Engine, Request, Spoken};
+pub use layers::Scratch;

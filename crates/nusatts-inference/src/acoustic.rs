@@ -243,7 +243,7 @@ impl Acoustic {
 
     /// Frames of every phoneme.
     pub fn durations(p: &[f32], speed: f32) -> Vec<u32> {
-        p.chunks_exact(PROS).map(|p| (((p[0] * 0.8 + 1.8).exp() - 1.0) / speed).round_ties_even().clamp(0.0, 2000.0) as u32).collect()
+        p.chunks_exact(PROS).map(|p| (((p[0] * 0.8 + 1.8).exp() - 1.0) / speed).round_ties_even().clamp(0.0, 400.0) as u32).collect()
     }
 
     /// Everything the decoder reads, and the pitch curve.
