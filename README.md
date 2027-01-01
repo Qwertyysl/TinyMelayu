@@ -22,7 +22,8 @@ curl localhost:8080/v1/audio/speech -H 'content-type: application/json' -o hai.w
 | Real-time factor (lower is faster) | 0.12 | 0.08 |
 | First audio when streaming, median | 84 ms | 61 ms |
 
-The program itself is 7.3 MB and needs no Python, PyTorch, ONNX Runtime or C/C++ library. How this was measured, and the other figures:
+The program itself is 7.3 MB, with no Python, PyTorch, ONNX Runtime or C++ behind it. The usual build links the system's C library, as Rust
+programs do; a static build needs nothing at all ([docs/deployment.md](docs/deployment.md)). How this was measured, and the other figures:
 [docs/benchmarks.md](docs/benchmarks.md). Recordings to listen to: [samples/](samples/).
 
 ## The newest voice model
@@ -34,12 +35,14 @@ The engine itself never uses the network. The model in this repository is from 1
 ## What it does not do
 
 - **Nobody has rated the voice yet.** We checked that the Rust engine computes what the original does, and how far quantisation moves the
-  numbers. That is no proof that it sounds natural or Malaysian. Listen to the samples first.
+  numbers. That is no proof that it sounds natural or Malaysian. Listen to the samples first. If 4 bits sound worse to you than 8 in
+  `samples/precision`, use `PRECISION=q8 scripts/get-model.sh`.
 - 5 to 15 MB was not reached at this quality. It needs a smaller network trained with the voice recordings, which are not public
   ([docs/compression.md](docs/compression.md)).
 - Two Malaysian voices. There is no voice cloning. English is spoken with a Malaysian accent only.
 - English words outside the 128,000-word table are read by learned rules, which get about half of them exactly right.
-- The ARM64 program passed its tests in an emulator. It was not run, and its speed not measured, on a real ARM machine.
+- ARM64: the program builds; the tests of the numeric core and one spoken sentence were checked in an emulator. It was never run, and its speed
+  not measured, on a real ARM machine.
 - The publisher calls the model a research preview, and its training recordings are private. Tell listeners that the speech is made by a machine.
 
 ## Documents

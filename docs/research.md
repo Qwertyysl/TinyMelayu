@@ -22,15 +22,35 @@ Malaysian voices, Malay and Malaysian English mixed by design, a licence that al
 | Measured here (PyTorch, 1 thread) | real-time factor 0.09 to 0.12, peak memory 734 MB |
 | Licence | Apache-2.0; the training recordings are private |
 
-## The others
+## Fields compared
+
+"n.m." means not measured by us. Every model listed can be downloaded without asking. Size is the published weights; what an autoregressive
+model needs in memory is at least that, plus its codec. Sound is the publisher's claim or unknown, because we rated none.
+
+| Model | Parameters | Weights | RAM | Speed on a CPU | Malay with English in a sentence | Streaming | Training data | In Rust? |
+|---|---|---|---|---|---|---|---|---|
+| **Tiny-TTS `xl`** | 49.2 M | 203 MB | 734 MB in PyTorch, 55 MB here | 0.09 to 0.12 x real time | yes, by design | yes, built here | private | done |
+| Malaysian-F5-TTS v2, v3 | n.m. | 1,349 MB | n.m. | n.m. | both languages in the data | by sentence only | Malaysian-Emilia, 15,631 h (v3) | possible, large |
+| Malaysian-TTS 0.6B-v1 / 1.7B-v1 / 4B-v0.1 | 629 M / 1,787 M / 4,106 M | 2,517 / 7,148 / 16,422 MB | n.m. | n.m. | yes | possible, token by token | synthetic | possible, with the codec ported too |
+| Multilingual-Expressive-TTS 0.6B / 1.7B | 663 M / 1,854 M | 2,651 / 7,417 MB | n.m. | n.m. | n.m.; English, Malay, Chinese, Tamil | possible | ExpressiveSpeech | as above |
+| Qwen3-1.7B-Multilingual-TTS | 1,854 M | 7,417 MB | n.m. | n.m. | n.m. | possible | Multilingual-TTS, Emilia-YODAS, Malaysian-Emilia-v2 | as above |
+| Malaysian-Dia 1.6B, Podcast-Dia | 1,611 M | 32,031 MB in the repository | n.m. | n.m. | Malay and English | possible | not stated | as above |
+| Malaysian-orpheus-3b | 3,783 M | 7,566 MB | n.m. | n.m. | n.m. | possible | not stated | as above |
+| malaysian-parler-tts tiny / mini | 317 M / 878 M | 1,266 / 3,511 MB | n.m. | n.m. | n.m. | possible | mesolitica/TTS | as above |
+| mms-tts-zlm | 36 M | 145 MB | n.m. | n.m. | no | by sentence | not stated on the card | easy |
+| kecil-tts-yati | 7.9 M | 8.5 MB | n.m. | n.m. | n.m. | n.m. | not checked | weights only in ONNX int8 |
+| kucing-tts-seri | n.m. | 8.5 MB | n.m. | n.m. | n.m. | n.m. | not checked | weights only in ONNX int8 |
+| kuih-tts-yana-rojak | n.m. | 9.3 MB | n.m. | n.m. | yes | n.m. | about 2,000 cloned recordings | weights only in ONNX int8 |
+
+## Why not the others
 
 | Model | Kind and size | Languages and voices | Licence | Why not |
 |---|---|---|---|---|
 | mesolitica/Malaysian-F5-TTS v2, v3 | flow-matching transformer, 1,349 MB (v2) | Malay, English, v3 also Mandarin; copies a reference recording | **CC-BY-NC-4.0** (data too) | no commercial use; size; several passes of a large transformer |
 | mesolitica/Malaysian-TTS 0.6B-v1, 1.7B-v1, 4B-v0.1 | autoregressive language model, 2,517 MB (0.6B-v0.1), 7,149 MB (1.7B-v1); needs DistilCodec (1,625 MB) | Malay and English, several speakers | **none stated**; codec CC-BY-NC-4.0 | licence; size; normalised text only |
 | Scicom-intl/Multilingual-(Expressive-)TTS 0.6B, 1.7B | autoregressive language model with a neural codec | many | none stated | licence; size |
-| malaysia-ai/Qwen3-1.7B-Multilingual-TTS | autoregressive language model (March 2026) | many | not checked | size |
-| mesolitica Malaysian-Dia, Malaysian-Podcast-Dia 1.6B, orpheus 3b | autoregressive | Malay, English | not checked | size |
+| malaysia-ai/Qwen3-1.7B-Multilingual-TTS | autoregressive language model (March 2026) | many | none stated; part of its data descends from CC-BY-NC Emilia | licence; size |
+| mesolitica Malaysian-Dia, Malaysian-Podcast-Dia 1.6B, orpheus 3b | autoregressive | Malay, English | none stated | licence; size |
 | mesolitica/malaysian-parler-tts tiny, mini | autoregressive, 1,266 and 3,511 MB | Malay, English | none stated | licence; size |
 | facebook/mms-tts-zlm | VITS, 145 MB, 16 kHz | Malay, 34 letters | CC-BY-NC-4.0 | licence; no English |
 | mesolitica VITS voices, malay-VITS-multispeaker, MeloTTS-MS | VITS family, 145 to 622 MB | Malay | none stated | licence; older |

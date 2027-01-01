@@ -38,6 +38,9 @@ Four workers, 4-bit model, `POST /v1/audio/speech/stream`, clients on the same m
 
 None of the 480 requests was refused. Peak memory of the server was 96 MB. Beyond one client for each worker, requests wait.
 
+Long texts need more, because the whole recording is kept until it is sent. With 2 workers and the longest text allowed (5,000 characters, 346 s
+of audio, made in 43 s): 119 MB for one such request, 197 MB for two at once. Two such streams to clients that hardly read: 82 MB.
+
 ## Correctness
 
 - Each stage of the f32 engine against PyTorch, on the same input: encoder within 3e-6, pitch within 2.4e-4 Hz, waveform within 1e-5.
@@ -50,5 +53,6 @@ None of the 480 requests was refused. Peak memory of the server was 96 MB. Beyon
 
 - **Sound quality.** There was no listening test, and no speech recogniser or quality predictor was run. Scores in docs/research.md are the publisher's.
 - Speed on ARM64 hardware. An emulator says nothing about it.
+- The systemd units: their syntax was checked, they were never started.
 - A small virtual server with shared cores. Expect it to be slower than this machine.
 - Speed and memory of the other models in docs/research.md.
