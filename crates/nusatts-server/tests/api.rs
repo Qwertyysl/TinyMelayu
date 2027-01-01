@@ -52,7 +52,7 @@ async fn speaks_and_refuses() {
 
     for bad in [
         "{", r#"{"language":"ms"}"#, r#"{"input":""}"#, r#"{"input":"... !"}"#, r#"{"input":"hai","voice":"nobody"}"#, r#"{"input":"hai","language":"fr"}"#, r#"{"input":"hai","format":"mp3"}"#,
-        r#"{"input":"hai","speed":9}"#, r#"{"input":"hai","pitch":-50}"#, r#"{"input":"hai","style":"no such style"}"#,
+        r#"{"input":"hai","speed":9}"#, r#"{"input":"hai","pitch":-50}"#, r#"{"input":"hai","style":"no such style"}"#, r#"{"input":"hai","emotion":"no such style"}"#, r#"{"input":"hai","speed":"fast"}"#,
     ] {
         for p in [SPEECH, STREAM] {
             let (s, _, b) = send(&r, post(p, bad)).await;
@@ -64,6 +64,8 @@ async fn speaks_and_refuses() {
     assert_eq!(s, StatusCode::BAD_REQUEST);
     let (s, ..) = send(&r, post(SPEECH, &format!(r#"{{"input":"{}"}}"#, "a".repeat(90_000)))).await;
     assert_eq!(s, StatusCode::PAYLOAD_TOO_LARGE);
+    let (s, ..) = send(&r, post(SPEECH, r#"{"input":"hai","speed":1,"pitch":-2,"pause":0.5,"seed":3,"emotion":"sad","response_format":"pcm"}"#)).await;
+    assert_eq!(s, StatusCode::OK);
     drop(r);
     threads.into_iter().for_each(|t| t.join().unwrap());
 }

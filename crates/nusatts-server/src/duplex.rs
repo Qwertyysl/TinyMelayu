@@ -200,13 +200,15 @@ impl Session {
                 if self.unspoken + n > most {
                     return self.complain(&format!("this text was left out: {} characters wait to be spoken, and {most} is the most", self.unspoken)).await;
                 }
-                self.unspoken += n;
                 Step::Text(text)
             }
             Ok(Command::Flush) => Step::Flush,
         };
         if self.steps.len() >= MOST_MESSAGES {
             return self.complain("this message was left out: too many wait").await;
+        }
+        if let Step::Text(t) = &step {
+            self.unspoken += t.chars().count();
         }
         self.steps.push_back(step);
         self.advance().await

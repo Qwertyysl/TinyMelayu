@@ -69,7 +69,7 @@ function play(pcm) {
   const n = audio.createBufferSource();
   n.buffer = b; n.connect(audio.destination);
   if (at < audio.currentTime + 0.02) {
-    if (!sent) $('state').textContent = `Bunyi pertama selepas ${Math.round(performance.now() - began)} ms`;
+    if (!sent) $('state').textContent = `Bunyi pertama ${Math.round(performance.now() - began)} ms selepas ayat pertama lengkap`;
     at = audio.currentTime + 0.05;
   }
   n.start(at);
@@ -102,8 +102,11 @@ $('speak').onclick = async () => {
   sentences = []; sent = 0; began = performance.now();
   say({type: 'config', voice: $('voice').value, language: $('language').value});
   const words = $('text').value.match(/\S+\s*/g) || [];
+  // the first sentence is certain once the word after it has begun
+  let n = words.findIndex((w, i) => i > 2 && /[.!?…]\s*$/.test(w)) + 1 || words.length;
   // 15 words a second, as a language model might write them
   writing = setInterval(() => {
+    if (n-- === 0) began = performance.now();
     if (words.length) return say({type: 'text', text: words.shift()});
     say({type: 'flush'}); clearInterval(writing); writing = null;
   }, 67);
