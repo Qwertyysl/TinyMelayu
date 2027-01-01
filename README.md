@@ -40,8 +40,8 @@ rustup target add wasm32-unknown-unknown
 scripts/build-site.sh && python3 -m http.server -d target/site 8000      # http://localhost:8000
 ```
 
-To talk with it, and interrupt it by speaking, `.github/workflows/talk.yml` runs speech recognition and a small Gemma 4 (1.5 GB, cut to Malay
-and English by `scripts/trim-gemma.py`) beside the page on a GitHub runner for a short test:
+To talk with it, and interrupt it by speaking, `.github/workflows/talk.yml` runs speech recognition and a small Gemma 4 (1.3 GB, cut to Malay
+and English), all in Rust, beside the page on a GitHub runner for a short test:
 [docs/talk.md](docs/talk.md).
 
 ## The newest voice model

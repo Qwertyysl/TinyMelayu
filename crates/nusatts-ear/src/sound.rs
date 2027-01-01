@@ -96,3 +96,34 @@ impl Mel {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_spectrum_is_right() {
+        let m = Mel::new();
+        let x: Vec<f32> = (0..FFT).map(|i| ((i * i * 7 + 3 * i) % 101) as f32 / 50.0 - 1.0).collect();
+        let mut z: [(f32, f32); FFT] = std::array::from_fn(|i| (x[i], 0.0));
+        m.fft(&mut z);
+        for k in [0, 1, 37, 200, 256] {
+            let at = |i: usize| 2.0 * PI * (k * i % FFT) as f64 / FFT as f64;
+            let re: f64 = (0..FFT).map(|i| x[i] as f64 * at(i).cos()).sum();
+            let im: f64 = (0..FFT).map(|i| -x[i] as f64 * at(i).sin()).sum();
+            assert!((z[k].0 as f64 - re).abs() < 1e-3 && (z[k].1 as f64 - im).abs() < 1e-3, "{k}");
+        }
+    }
+
+    #[test]
+    fn a_tone_is_loudest_where_it_belongs() {
+        let x: Vec<f32> = (0..8000).map(|i| (2.0 * PI * 1000.0 * i as f64 / 16000.0).sin() as f32 * 0.1).collect();
+        let y = Mel::new().run(&x);
+        assert_eq!(y.len(), 50 * BINS);
+        // 1000 Hz is 1000 mel; the banks stand (2788 - 32) / 81 mel apart from 32 on
+        let middle = &y[25 * BINS..][..BINS];
+        let best = (0..BINS).fold(0, |a, b| if middle[b] > middle[a] { b } else { a });
+        assert!((27..=28).contains(&best), "{best}");
+        assert!(Mel::new().run(&[]).is_empty());
+    }
+}

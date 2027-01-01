@@ -1,4 +1,4 @@
-// Talks with a running scripts/talk.mjs as the page does, and measures it.   node scripts/check-talk.mjs [http://127.0.0.1:8090]
+// Talks with a running nusatts-talk as the page does, and measures it.   node scripts/check-talk.mjs [http://127.0.0.1:8090]
 import {execFileSync} from 'node:child_process';
 const at = process.argv[2] || 'http://127.0.0.1:8090', key = process.env.TALK_KEY;
 const must = (ok, what) => { if (!ok) { console.error('FAILED: ' + what); process.exit(1); } };

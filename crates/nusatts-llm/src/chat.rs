@@ -118,6 +118,30 @@ impl Llm {
         r
     }
 
+    /// For comparing models and engines: at each place of `pieces` from `after` on, the piece that the model would have written, and the logarithm
+    /// of how likely it held the one that stands there.
+    pub fn judge(&mut self, pieces: &[u32], after: usize) -> Result<Vec<(u32, f32)>> {
+        ensure!(after > 0 && after <= pieces.len(), "nothing before the first place");
+        self.model.team.wake();
+        self.seen.clear();
+        let (cap, mut out, mut at) = (self.model.cap, vec![], 0);
+        let parts = pieces[..after].chunks(BATCH).chain(pieces[after..].chunks(1));
+        for part in parts {
+            at += part.len();
+            if at == pieces.len() {
+                break;
+            }
+            if let Some(l) = self.model.read(part, at - part.len(), at >= after)? {
+                let l: Vec<f32> = l.iter().map(|x| cap * (x / cap).tanh()).collect();
+                let best = (0..l.len()).fold(0, |a, b| if l[b] > l[a] { b } else { a });
+                let sum: f32 = l.iter().map(|x| (x - l[best]).exp()).sum();
+                out.push((best as u32, l[pieces[at] as usize] - l[best] - sum.ln()));
+            }
+        }
+        self.model.team.rest();
+        Ok(out)
+    }
+
     fn go(&mut self, messages: &[Message], o: &Options, mut heard: impl FnMut(&str) -> bool) -> Result<(usize, usize)> {
         let ask = self.pieces(messages)?;
         ensure!(ask.len() < self.model.room, "the conversation is too long");

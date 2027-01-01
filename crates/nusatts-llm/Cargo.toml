@@ -8,3 +8,6 @@ license.workspace = true
 anyhow = { workspace = true }
 nusatts-core = { workspace = true }
 memmap2 = "0.9"
+
+[dev-dependencies]
+serde_json = { workspace = true }

@@ -1,7 +1,8 @@
 # The web page
 
 `site/` is a page to try the voice on. `scripts/build-site.sh` puts it, the engine as WebAssembly and the model into `target/site`, a folder of
-plain files (29 MB) that any web server can serve.
+plain files (25 MB) that any web server can serve. Engine and model are packed with gzip, which makes them 15% smaller without changing a bit of them;
+the browser unpacks them.
 
 ## On GitHub Pages
 

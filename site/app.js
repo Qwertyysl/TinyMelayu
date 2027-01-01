@@ -58,6 +58,12 @@ async function kept(url, size, seen) {
   return b;
 }
 
+// both files are packed with gzip, which any server can serve as plain files
+const unpacked = async b => {
+  if (typeof DecompressionStream !== 'function') throw new Error('pelayar ini terlalu lama; kemas kini dahulu');
+  return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+};
+
 function start() {
   worker?.terminate();
   const w = worker = new Worker(code);
@@ -325,7 +331,7 @@ async function ask(text, spoken) {
     }
   } finally { if (thinking === stop) thinking = null; buttons(); }
 }
-// the language model beside this page (scripts/talk.mjs), called as claude.ai's sample is
+// the language model beside this page (crates/nusatts-talk), called as claude.ai's sample is
 function beside(messages, {signal, onText}) {
   return new Promise((ok, no) => {
     const ws = new WebSocket(new URL('chat', location.href).href.replace(/^http/, 'ws'));
@@ -506,8 +512,8 @@ shown(); size.observe($('wave')); requestAnimationFrame(frame);
     code = URL.createObjectURL(new Blob([await own.text()], {type: 'text/javascript'}));
     const [engine, weights] = await Promise.all([fetched(site.wasm.file, site.wasm.size, seen('wasm')), kept(site.model.file, site.model.size, seen('model'))]);
     state('Menghidupkan enjin…');
-    try { module = await WebAssembly.compile(engine); } catch (e) { throw new Error('pelayar ini tidak dapat menjalankan enjin (perlu WebAssembly SIMD): ' + e.message); }
-    model = weights;
+    try { module = await WebAssembly.compile(await unpacked(engine)); } catch (e) { throw new Error('pelayar ini tidak dapat menjalankan enjin (perlu WebAssembly SIMD): ' + e.message); }
+    model = await unpacked(weights);
     await start();
     options(); $('load').hidden = true; state('Sedia. Tekan Cakap.'); buttons();
     if (site.llm) besides();

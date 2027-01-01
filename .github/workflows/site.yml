@@ -27,7 +27,7 @@ jobs:
         run: scripts/get-model.sh || echo "::warning::The newest model could not be used; the page keeps the one in the repository."
       - run: scripts/build-site.sh
       - name: The page's engine must sound as the program does
-        run: node scripts/check-web.mjs target/site/engine-*.wasm models/nusatts.ntts target/release/nusatts
+        run: node scripts/check-web.mjs target/wasm32-unknown-unknown/release/nusatts_web.wasm models/nusatts.ntts target/release/nusatts
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main'
         with:

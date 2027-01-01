@@ -7,6 +7,10 @@ use rten_tensor::NdTensor;
 use std::path::Path;
 use std::sync::Arc;
 
+/// Frames asked at once after a word piece, and after some that said nothing.
+const FEW: usize = 4;
+const MANY: usize = 12;
+
 pub struct Writer {
     encoder: Model,
     decoder: Model,
@@ -63,23 +67,31 @@ impl Writer {
         let all = sound.to_vec();
         let (mut before, mut text) = ([-1i32, 0], String::new());
         let mut said = self.said(before)?;
-        for frame in all.chunks_exact(width).take(steps) {
-            let frame = NdTensor::from_data([1, width], frame.to_vec());
-            let [score] = run(&self.joiner, &self.pool, vec![frame.view().into(), (&said).into()])?;
+        // most frames say nothing, and until one does they all go with the same words: so several are asked at once
+        let (mut at, mut next) = (0, FEW);
+        while at < steps {
+            let n = next.min(steps - at);
+            let frames = NdTensor::from_data([n, width], all[at * width..][..n * width].to_vec());
+            let same = NdTensor::from_data([n, said.len()], said.repeat(n));
+            let [score] = run(&self.joiner, &self.pool, vec![frames.view().into(), same.view().into()])?;
             let score: NdTensor<f32, 2> = score.try_into()?;
-            let (best, _) = score.iter().enumerate().fold((0, f32::MIN), |a, (i, x)| if *x > a.1 { (i, *x) } else { a });
-            if best != 0 && best != 2 {
-                text += self.tokens.get(best).context("a token that tokens.txt does not have")?;
-                before = [before[1], best as i32];
-                said = self.said(before)?;
-            }
+            let best = |i: usize| (0..score.size(1)).fold(0, |a, b| if score[[i, b]] > score[[i, a]] { b } else { a });
+            let Some((i, token)) = (0..n).map(|i| (i, best(i))).find(|(_, t)| ![0, 2].contains(t)) else {
+                (at, next) = (at + n, MANY);
+                continue;
+            };
+            text += self.tokens.get(token).context("a token that tokens.txt does not have")?;
+            before = [before[1], token as i32];
+            said = self.said(before)?;
+            (at, next) = (at + i + 1, FEW);
         }
         Ok(text.trim().into())
     }
 
-    fn said(&self, before: [i32; 2]) -> Result<Value> {
+    fn said(&self, before: [i32; 2]) -> Result<Vec<f32>> {
         let y = NdTensor::from_data([1, 2], before.to_vec());
         let [v] = run(&self.decoder, &self.pool, vec![y.view().into()])?;
-        Ok(v)
+        let v: NdTensor<f32, 2> = v.try_into()?;
+        Ok(v.to_vec())
     }
 }

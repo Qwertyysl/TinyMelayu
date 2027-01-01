@@ -8,12 +8,14 @@ out=${1:-target/site}
 MODEL=${MODEL:-models/nusatts.ntts}
 cargo build --release --locked -p nusatts-web --target wasm32-unknown-unknown
 mkdir -p "$out"
-rm -f "$out"/model-*.bin "$out"/engine-*.wasm
+rm -f "$out"/model-*.bin "$out"/engine-*
 name() { sha256sum "$1" | cut -c1-12; }
 wasm=target/wasm32-unknown-unknown/release/nusatts_web.wasm
-w=engine-$(name "$wasm").wasm m=model-$(name "$MODEL").bin
+# packed, and named by what is in them; the page unpacks them
+w=engine-$(name "$wasm").bin m=model-$(name "$MODEL").bin
 cp site/* "$out"/
-cp "$wasm" "$out/$w"
-cp "$MODEL" "$out/$m"
-printf '{"wasm":{"file":"%s","size":%d},"model":{"file":"%s","size":%d}}\n' "$w" "$(stat -c %s "$wasm")" "$m" "$(stat -c %s "$MODEL")" >"$out/site.json"
+gzip -9nc "$wasm" >"$out/$w" &
+gzip -9nc "$MODEL" >"$out/$m"
+wait $!
+printf '{"wasm":{"file":"%s","size":%d},"model":{"file":"%s","size":%d}}\n' "$w" "$(stat -c %s "$out/$w")" "$m" "$(stat -c %s "$out/$m")" >"$out/site.json"
 echo "$out: $(du -sh "$out" | cut -f1)"

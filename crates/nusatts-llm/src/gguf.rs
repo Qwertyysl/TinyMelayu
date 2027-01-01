@@ -29,7 +29,11 @@ pub struct Gguf {
     file: Mmap,
     pub values: HashMap<String, Value>,
     pub tensors: HashMap<String, Tensor>,
+    /// The names of `values` in the order of the file, each with its kind and where its bytes lie.
+    pub order: Vec<(String, u32, Range<usize>)>,
 }
+
+type Contents = (HashMap<String, Value>, HashMap<String, Tensor>, Vec<(String, u32, Range<usize>)>);
 
 struct Reader<'a> {
     b: &'a [u8],
@@ -73,8 +77,8 @@ impl Reader<'_> {
             k => bail!("unknown kind of value {k}"),
         })
     }
-    fn value(&mut self) -> Result<Value> {
-        Ok(match self.u32()? {
+    fn value(&mut self, kind: u32) -> Result<Value> {
+        Ok(match kind {
             8 => Value::Text(self.text()?),
             9 => {
                 let kind = self.u32()?;
@@ -95,20 +99,21 @@ impl Gguf {
         let file = std::fs::File::open(path).with_context(|| format!("cannot open {}", path.display()))?;
         // SAFETY: as with every mapped file, nobody may shorten it while it is in use.
         let file = unsafe { Mmap::map(&file)? };
-        let (values, tensors) = Self::read(&file).with_context(|| format!("reading {}", path.display()))?;
-        Ok(Self { file, values, tensors })
+        let (values, tensors, order) = Self::read(&file).with_context(|| format!("reading {}", path.display()))?;
+        Ok(Self { file, values, tensors, order })
     }
 
-    #[allow(clippy::type_complexity)]
-    fn read(b: &[u8]) -> Result<(HashMap<String, Value>, HashMap<String, Tensor>)> {
+    fn read(b: &[u8]) -> Result<Contents> {
         let mut r = Reader { b, at: 0 };
         ensure!(&r.take::<4>()? == b"GGUF" && r.u32()? == 3, "not a GGUF file of version 3");
         let (tensors, pairs) = (r.len()?, r.len()?);
         let name = |r: &mut Reader| -> Result<String> { Ok(std::str::from_utf8(&b[r.text()?])?.to_owned()) };
-        let mut values = HashMap::new();
+        let (mut values, mut order) = (HashMap::new(), vec![]);
         for _ in 0..pairs {
             let k = name(&mut r)?;
-            values.insert(k, r.value()?);
+            let (kind, from) = (r.u32()?, r.at);
+            values.insert(k.clone(), r.value(kind)?);
+            order.push((k, kind, from..r.at));
         }
         let mut list = vec![];
         for _ in 0..tensors {
@@ -139,7 +144,7 @@ impl Gguf {
             ensure!(bytes.end <= b.len(), "tensor {k} lies outside the file (truncated download?)");
             all.insert(k, Tensor { shape, kind, bytes });
         }
-        Ok((values, all))
+        Ok((values, all, order))
     }
 
     pub fn number(&self, name: &str) -> Result<f64> {

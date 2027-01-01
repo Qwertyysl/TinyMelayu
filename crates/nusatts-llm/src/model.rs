@@ -2,9 +2,9 @@
 //!
 //! 35 layers; the first 15 keep what attention looks back at (keys and values), the others look at what the last two of those kept. Four of five
 //! layers see 512 words back, the fifth all of them. Each layer also gets a small vector for each word from a table of its own.
-use crate::gguf::{Gguf, Q6_K};
+use crate::gguf::{Gguf, Q4_0, Q6_K};
 use crate::kernels::{self, Input};
-use crate::matrix::{multiply, multiply_half, q6_row, Matrix, Store};
+use crate::matrix::{multiply, multiply_any, row, Matrix, Store};
 use crate::team::{Parts, Team};
 use anyhow::{ensure, Context, Result};
 use std::path::Path;
@@ -116,7 +116,7 @@ impl Model {
         let table = f.tensor("token_embd.weight")?;
         let vocabulary = *table.shape.get(1).context("a damaged table of words")?;
         let own_table = f.tensor("per_layer_token_embd.weight")?;
-        ensure!(table.kind == Q6_K && own_table.kind == Q6_K && own_table.shape == [own * count, vocabulary], "the tables of words are not as expected");
+        ensure!([Q4_0, Q6_K].contains(&table.kind) && [Q4_0, Q6_K].contains(&own_table.kind) && own_table.shape == [own * count, vocabulary], "the tables of words are not as expected");
 
         let mut team = Team::new(threads);
         team.wake();
@@ -201,11 +201,11 @@ impl Model {
         s.x.resize(rows * d, 0.0);
         s.row.resize(own * count, 0.0);
         for (w, x) in words.iter().zip(s.x.chunks_exact_mut(d)) {
-            q6_row(file.at(line(table, *w)), (d as f32).sqrt(), x);
+            row(table.kind, file.at(line(table, *w)), (d as f32).sqrt(), x);
         }
-        multiply_half(team, &s.x, &self.own_proj, &mut s.own);
+        multiply_any(team, &s.x, &mut s.input, &self.own_proj, &mut s.own);
         for (w, all) in words.iter().zip(s.own.chunks_exact_mut(own * count)) {
-            q6_row(file.at(line(own_table, *w)), (own as f32 / 2.0).sqrt(), &mut s.row);
+            row(own_table.kind, file.at(line(own_table, *w)), (own as f32 / 2.0).sqrt(), &mut s.row);
             for (o, r) in all.chunks_exact_mut(own).zip(s.row.chunks_exact(own)) {
                 kernels::norm(o, eps * d as f32, Some(&self.own_proj_norm));
                 kernels::add_times(o, r, 1.0);

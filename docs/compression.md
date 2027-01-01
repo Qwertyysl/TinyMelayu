@@ -32,7 +32,11 @@ These are distances between numbers, not a judgement by ears or a speech recogni
 
 At 4 bits the 40.4 M parameters need about 20 MB before scales. Smaller needs fewer parameters:
 
-- *3 or 2 bits*: not tried. The errors above grow quickly as bits go, and the target would still be missed at 3 bits.
+- *Packing without loss*: gzip takes 7 % off the 4-bit file (24.9 to 23.2 MB) and xz 8 %; the numbers in it are close to random. The web page
+  downloads the packed file.
+- *3 bits*, fitted like the 4, tried on 1 January 2027 and not adopted until someone has listened. Packed sizes: 21.9 MB with the text part at
+  3 bits, 20.2 MB with the decoder too, 19.1 MB with everything. The sound's error against fp32 grows from 0.50 dB to 0.56, 0.83 and 0.91 dB.
+  The target would still be missed.
 - *Pruning*: the networks are dense matrices. Removing single weights saves no space in this format; removing channels needs retraining.
 - *Distillation* into a network of 8 to 15 M parameters is the real way. The recordings behind the voices are private, so the teacher would have
   to speak the training data. That is feasible and permitted by the licence, but needs a GPU for days and listening tests to see what was lost.

@@ -520,6 +520,7 @@ dependencies = [
  "anyhow",
  "memmap2",
  "nusatts-core",
+ "serde_json",
 ]
 
 [[package]]

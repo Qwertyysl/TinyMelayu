@@ -31,6 +31,9 @@ spelt was tried on 1 January 2027. A speech recogniser then wrote down more word
 original more natural, so it was taken out. The voice learnt from recordings of people with exactly these symbols next to them: the symbols are names
 for what those people said, not a description of it. Change them only if Malay listeners prefer the result.
 
+The same listener was asked about the language model's wording: its plainer, more formal Malay sounded better in this voice than instructions to write
+colloquially (kau, tak, nak throughout), so the formal instructions in `site/app.js` stay.
+
 Only short forms of chats were added (`data/ms-chat.txt`): nk, xde, bnyk, mmg. They change the words, not how a word is read.
 
 ## Precision

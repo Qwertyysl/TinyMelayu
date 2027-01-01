@@ -10,6 +10,8 @@ pub struct Words {
     /// Two neighbours that become one, the earlier the better: rank and result.
     pairs: HashMap<(u32, u32), (u32, u32)>,
     bytes: [u32; 256],
+    /// Marks such as the end of a turn, which are not text.
+    marks: Vec<bool>,
 }
 
 impl Words {
@@ -30,7 +32,9 @@ impl Words {
             *id = *ids.get(format!("<0x{b:02X}>").as_str()).context("a byte is missing among the word pieces")?;
         }
         ensure!(!pairs.is_empty(), "no merges in the file");
-        Ok(Self { list, ids, pairs, bytes })
+        let marks: Vec<bool> = f.numbers("tokenizer.ggml.token_type")?.iter().map(|k| [2.0, 3.0].contains(k)).collect();
+        ensure!(marks.len() == list.len(), "the kinds of the word pieces are incomplete");
+        Ok(Self { marks, list, ids, pairs, bytes })
     }
 
     pub fn id(&self, word: &str) -> Result<u32> {
@@ -97,8 +101,11 @@ impl Words {
         }
     }
 
-    /// The bytes that a piece stands for.
+    /// The bytes that a piece stands for; a mark stands for nothing.
     pub fn bytes(&self, id: u32) -> Vec<u8> {
+        if self.marks[id as usize] {
+            return vec![];
+        }
         let w = &self.list[id as usize];
         if let Some(b) = w.strip_prefix("<0x").and_then(|w| w.strip_suffix('>')).filter(|w| w.len() == 2).and_then(|w| u8::from_str_radix(w, 16).ok()) {
             return vec![b];

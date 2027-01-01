@@ -34,5 +34,7 @@ lists of Tiny-TTS (en-common, en-more) come without a statement of their origin.
 site/onest.woff2: the Onest typeface, Copyright 2021 The Onest Project Authors, SIL Open Font License 1.1 (site/onest-LICENSE.txt).
 
 models/gemma-ms-en.keep is a list of word pieces of Gemma 4 E2B (Google DeepMind, Apache License 2.0); the model itself is not in this
-repository. scripts/trim-gemma.py makes a changed copy of it: the tables of word pieces are cut down, nothing else is changed. The Talk
-workflow also fetches Tiny-Malaysian-STT-Transducer (Scicom, Apache License 2.0), Silero VAD (MIT License) and sherpa-onnx (Apache License 2.0).
+repository. `nusatts-talk trim` makes a changed copy of it: the tables of word pieces are cut down, one of them and its
+projection are rounded to 4 bits, nothing else is changed. The Talk
+workflow also fetches Tiny-Malaysian-STT-Transducer (Scicom, Apache License 2.0), and Silero VAD (MIT License, from the
+releases of sherpa-onnx).

@@ -2,7 +2,7 @@
 
 The page can also hold a spoken conversation, in which you can interrupt it by speaking:
 
-    your voice > text (Tiny-Malaysian-STT, 50 MB) > answer (Gemma 4 E2B cut to 1.5 GB) > voice (this project, 25 MB)
+    your voice > text (Tiny-Malaysian-STT, 50 MB) > answer (Gemma 4 E2B cut to 1.3 GB) > voice (this project, 25 MB)
 
 Everything runs on a CPU. `.github/workflows/talk.yml` runs it on a GitHub runner for 15 to 60 minutes.
 
@@ -24,7 +24,7 @@ To end it early, cancel the run. Each session has a new link.
 
 ## How interrupting works
 
-The page sends the microphone (16 kHz, echo cancelled by the browser) over a WebSocket to `scripts/ear.mjs`. Silero VAD finds speech there.
+The page sends the microphone (16 kHz, echo cancelled by the browser) over a WebSocket to `/ear`. Silero VAD finds speech there.
 
 - As soon as someone speaks, the voice stops where it is. Half a second after they stop, their words are written down.
 - Words: the answer that was being given ends, and the language model is told only as much of it as was heard. Then it answers the new words.
@@ -37,64 +37,85 @@ Safari and Firefox.
 
 ## On your own machine
 
+One program does it all, in Rust: the page, the ear and the language model. Nothing else has to be installed.
+
 ```sh
-python3 -I scripts/trim-gemma.py gemma-4-E2B_q4_0-it.gguf models/gemma-ms-en.keep small.gguf
-llama-server -m small.gguf -c 4096 -np 1 --jinja &                    # from llama.cpp, listens on 127.0.0.1:8080
-npm install --no-save ws sherpa-onnx-node && scripts/build-site.sh
-EAR=ear LLM_NAME="Gemma 4 E2B kecil" node scripts/talk.mjs            # http://127.0.0.1:8090
+cargo build --release && scripts/build-site.sh
+target/release/nusatts-talk trim gemma-4-E2B_q4_0-it.gguf models/gemma-ms-en.keep small.gguf
+LLM=small.gguf EAR=ear LLM_NAME="Gemma 4 E2B kecil" target/release/nusatts-talk                # http://127.0.0.1:8090
 ```
 
 `ear` is a folder with the five files that the workflow fetches in "Fetch the speech recognition". Without `EAR` one can only type.
+`TALK_KEY` is the password, `PORT` the port, `THREADS` how many processors the language model uses (all, if not given). After `LLM_IDLE` minutes
+without a question (10) the language model's memory is given back; it is opened again when someone talks.
 
 ### What a server needs
 
-Measured on an Intel Xeon at 2.1 GHz with AVX-512, 1 January 2027, one conversation. A cheap VPS with an older or shared processor is slower.
+**Least: 2 processors (x86-64 with AVX2) and 2 GB of memory. Comfortable: 4 and 4 GB.** One conversation at a time; others wait.
 
-| | Memory | Processor |
-|---|---|---|
-| Language model (the small Gemma 4) | 2.5 GB, of which 1.4 GB is the model file | all threads it gets, only while it answers |
-| Page, speech recognition | 0.3 GB | 0.1 s a question |
-| Voice | none: it is made in the visitor's browser | none |
-| The voice made on the server instead (`nusatts serve`) | 0.05 to 0.2 GB | about a tenth of a core while it speaks |
+Measured on 1 January 2027 on an Intel Xeon at 2.1 GHz with AVX-512 VNNI, the program held to so many processors, with this page's own
+instructions, four questions in a row:
 
-| Threads for the language model | First word | Tokens a second |
-|---|---|---|
-| 1 | 0.5 s | 9 |
-| 2 | 0.3 s | 17 |
-| 4 | 0.2 s | 28 |
+| Processors | First word of the answer | First phrase, which the voice can begin with | Tokens a second |
+|---|---|---|---|
+| 1 | 0.2 s | 0.3 to 1.6 s | 11 to 12 |
+| 2 | 0.1 to 0.2 s | 0.3 to 0.7 s | 18 to 22 |
+| 3 | 0.1 s | 0.2 to 0.6 s | 27 to 30 |
+| 4 | 0.1 s | 0.2 to 0.6 s | 36 to 38 |
 
-With `--no-repack` the model needs 1.5 GB instead of 2.5 and is half as fast. Nothing uses the processor while nobody talks. `-np 1` answers one
-person at a time; others wait.
+The first question of all takes 0.3 to 0.5 s longer, since the instructions are read then. To each answer come the half second of silence by
+which the ear knows that someone has finished, 0.1 to 0.2 s of writing it down (up to 0.6 s when the language model is writing at that moment),
+and the voice's own first sound in the visitor's browser (0.3 s, [web.md](web.md)).
+
+Memory of the whole program is 1.3 GB, page, ear and language model together, and does not grow during a conversation. Before, with llama.cpp and
+Node, it was 2.8 GB. When nobody has asked anything for ten minutes it falls to 0.1 GB, and the first word after that takes 0.5 s. Nothing uses the processor while nobody talks. The voice costs the server nothing: it is made in the visitor's browser.
+
+More processors make answers faster, not better. A cheap VPS with an older or shared processor is slower than this table. On ARM the program works
+but has no fast code for the language model, and is far too slow to talk with (about 1.6 tokens a second without vector instructions); use
+llama.cpp there.
+
+### The language model in Rust
+
+`crates/nusatts-llm` reads Gemma 4 E2B from a GGUF file with Q4_0 layers, and nothing else. It was compared with llama.cpp on the same file:
+
+- the same word pieces for 425 texts, and the same prompt for 26 conversations of up to 2,877 pieces;
+- given the same text, the same next piece in 793 of 803 places; where they differ, both pieces were almost equally likely (at most 0.19 apart
+  in log-probability). Left to write on their own, such near-ties make about 10 of 24 answers differ in wording, as they do between
+  two settings of llama.cpp;
+- 36 to 38 tokens a second against 30 to 32 with four threads, and 1.17 GB of memory against 2.5 GB.
+
+The server part is in `crates/nusatts-talk`, the ear (Silero VAD and Tiny-Malaysian-STT, run with `rten`) in `crates/nusatts-ear`.
 
 A browser gives the microphone only to a page with HTTPS, so a server needs a domain and a proxy with a certificate in front of port 8090 (see
-[deployment.md](deployment.md)). Set `TALK_KEY`, and leave port 8080 closed.
+[deployment.md](deployment.md)). Set `TALK_KEY`.
 
 ## The small Gemma 4
 
 Others have made Gemma 4 smaller, but none that was found is made for Malay, and the two tried below were bad at it (1 January 2027). So this
 project cuts Google's own 4-bit file
-(`google/gemma-4-E2B-it-qat-q4_0-gguf`), which takes two seconds:
+(`google/gemma-4-E2B-it-qat-q4_0-gguf`), which takes some seconds:
 
 | | Google's file | Cut |
 |---|---|---|
-| Size | 3,350 MB | **1,455 MB** |
+| Size | 3,350 MB | **1,334 MB** |
 | Word pieces | 262,144 | 43,608 |
 | Tokens a second, two threads of a 2.1 GHz Xeon, both at the same time | 10.9 | 16.9 |
 
-Two thirds of the file is two tables with a row for each piece of a word, in about 140 languages. `scripts/trim-gemma.py` keeps the rows named in
-`models/gemma-ms-en.keep`, unchanged, and leaves the rest of the network alone. The method is that of
+Two thirds of the file is two tables with a row for each piece of a word, in about 140 languages. `nusatts-talk trim` keeps the rows named in
+`models/gemma-ms-en.keep`. One of the two tables, and the small matrix beside it, are also rounded from 6 bits to 4; the rest of the network is left alone. The method is that of
 [be-robot-gemma4-e2b-vien-gguf](https://huggingface.co/mk141121/be-robot-gemma4-e2b-vien-gguf), which did it for Vietnamese and English.
 
 - **What stays:** pieces in Latin letters, digits and common signs that were frequent enough in Malaysian posts, forums and questions and their
   Malay and English translations (datasets of `mesolitica`), Malay Wikipedia or TinyStories, those in this page's instructions and in 50 answers
   of the full model, and every piece these are built from. 98 to 100% of the pieces in held-out text of those kinds are there.
-- **Same answers:** 14 of 16 new questions got the same answer word for word as from the full file, at temperature 0. The other two were a
+- **Same answers:** the rounding changes little: given the same text, the next piece is llama.cpp's own choice (on the file without it) in 744 of 758
+  places, against 748 without the rounding, and the others are near-ties. Before the rounding, 14 of 16 new questions got the same answer word for word as from the full file, at temperature 0. The other two were a
   Mandarin phrase, which the small one got wrong, and one choice of words.
 - **What is lost:** other languages, Chinese, Tamil and Jawi script among them, and emoji. Choose "Gemma 4 E2B" in the workflow for those.
 
 - **Another list:** `scripts/pick-pieces.py` makes one from your own text. This one used `80:` for Wikipedia and the questions about it, `20:` for
   posts, forums and their translations, `5:` for TinyStories, `3:` for the general questions, `1:` for the instructions and answers. Each 10,000
-  pieces more are 86 MB; with half these numbers and less there are 56,500 pieces, 1.57 GB, and English and names lose half as much.
+  pieces more are 63 MB; with half these numbers and less there are 56,500 pieces, 0.08 GB more, and English and names lose half as much.
 
 Others tried:
 
@@ -104,11 +125,18 @@ Others tried:
 | gemma-4-E2B-it-qat-mobile (unsloth) | 2.19 GB | Arabic and Cyrillic pieces inside words, wrong facts |
 | the same, cut by this script | 0.98 GB | wrong words and sums, such as 23 + 56 = 48 |
 
+## What it can and cannot do here
+
+Google's Gemma 4 E2B takes text, pictures and sound and answers in text; it can also think before it answers and call functions. **Here it only
+reads and writes text.** Pictures and sound need further parts (encoders) that are in separate files and that `nusatts-llm` does not run, thinking
+is off because it would delay the voice, and no functions are offered to it: it cannot look at the internet, the clock or your files.
+Hearing and speaking are done by the two other models.
+
 ## Speech recognition
 
 [Scicom-intl/Tiny-Malaysian-STT-Transducer](https://huggingface.co/Scicom-intl/Tiny-Malaysian-STT-Transducer) (v8, Apache-2.0) for Malay, English
 and the two mixed. Its makers report 11.6% of words wrong on a Malaysian benchmark, against 11.9% for Whisper large-v3. Here it wrote down six
-sentences of this project's own voice, a far easier test than people, without a wrong word, in 0.05 to 0.09 s each.
+sentences of this project's own voice, a far easier test than people, without a wrong word, in 0.1 to 0.15 s each.
 
 ## Which language model
 
@@ -117,7 +145,7 @@ the developer's assistant and not by a panel). Speed is on two threads of a 2.1 
 
 | Model | File | Tokens a second | Malay |
 |---|---|---|---|
-| **Gemma 4 E2B, QAT** (cut to 1.5 GB by default, see above) | 3.3 GB | 11.1 | natural, to the point |
+| **Gemma 4 E2B, QAT** (cut to 1.3 GB by default, see above) | 3.3 GB | 11.1 | natural, to the point |
 | SEA-LION v5 E2B | 3.4 GB | 8 | natural, to the point |
 | Qwen3.5 4B | 3.0 GB | 5.4 | mostly natural, slow |
 | Malaysian Llama 3.2 3B | 2.2 GB | 6.2 | very colloquial; claimed to have checked a hotel booking |
