@@ -1,0 +1,52 @@
+# Which model, and why
+
+State of 1 January 2027, from the files, model cards and licences on Hugging Face and GitHub. "Author" marks claims of a model's publisher
+that we did not check. **We ran only Tiny-TTS.** Speed, memory and sound of the others were not measured, and no model here was rated by
+listeners.
+
+## Recommendation
+
+**Scicom-intl/Tiny-TTS `xl`**, revision `9ead9b0c` (published 1 January 2027, the newest at the time). It is the only candidate that has all of:
+Malaysian voices, Malay and Malaysian English mixed by design, a licence that allows commercial use, weights that can be quantised below
+30 MB, and a network without autoregression that can run in Rust on one CPU thread.
+
+| | Tiny-TTS `xl` |
+|---|---|
+| Network | text encoder, flow-matching prosody, pitch curve, ConvNeXt mel decoder, source-filter vocoder; phoneme input |
+| Parameters | 49.2 M; 40.4 M are left after conversion |
+| Files | 197 MB fp32, 71 MB int8 ONNX (author) |
+| Voices | malay_female, malay_male (21 international ones are left out here) |
+| Word error rate, Malay (author) | 4.81 %, recordings 9.42 % |
+| Predicted opinion score, Malay (author) | 3.36, recordings 3.39 |
+| The same, Malaysian English (author) | 9.85 % and 3.17 |
+| Measured here (PyTorch, 1 thread) | real-time factor 0.09 to 0.12, peak memory 734 MB |
+| Licence | Apache-2.0; the training recordings are private |
+
+## The others
+
+| Model | Kind and size | Languages and voices | Licence | Why not |
+|---|---|---|---|---|
+| mesolitica/Malaysian-F5-TTS v2, v3 | flow-matching transformer, 1,349 MB (v2) | Malay, English, v3 also Mandarin; copies a reference recording | **CC-BY-NC-4.0** (data too) | no commercial use; size; several passes of a large transformer |
+| mesolitica/Malaysian-TTS 0.6B-v1, 1.7B-v1, 4B-v0.1 | autoregressive language model, 2,517 MB (0.6B-v0.1), 7,149 MB (1.7B-v1); needs DistilCodec (1,625 MB) | Malay and English, several speakers | **none stated**; codec CC-BY-NC-4.0 | licence; size; normalised text only |
+| Scicom-intl/Multilingual-(Expressive-)TTS 0.6B, 1.7B | autoregressive language model with a neural codec | many | none stated | licence; size |
+| malaysia-ai/Qwen3-1.7B-Multilingual-TTS | autoregressive language model (March 2026) | many | not checked | size |
+| mesolitica Malaysian-Dia, Malaysian-Podcast-Dia 1.6B, orpheus 3b | autoregressive | Malay, English | not checked | size |
+| mesolitica/malaysian-parler-tts tiny, mini | autoregressive, 1,266 and 3,511 MB | Malay, English | none stated | licence; size |
+| facebook/mms-tts-zlm | VITS, 145 MB, 16 kHz | Malay, 34 letters | CC-BY-NC-4.0 | licence; no English |
+| mesolitica VITS voices, malay-VITS-multispeaker, MeloTTS-MS | VITS family, 145 to 622 MB | Malay | none stated | licence; older |
+| Suarify/kecil-tts-yati | 8.5 MB int8 ONNX, 7.9 M parameters | Malay | CC-BY-4.0, word list CC-BY-SA | its author's predicted score is 2.28, and the male voice "sounds robotic"; "saya" ends in *a*, not in the Johor-Riau *ə* |
+| Suarify/kucing-tts-seri | 8.5 MB int8 ONNX | Malay | Apache-2.0 | "not studio quality" (author); same final *a*; no original weights |
+| Suarify/kuih-tts-yana-rojak | 9.3 MB int8 ONNX | Malay, English, Chinese | Apache-2.0 | trained on about 2,000 cloned recordings whose origin is unclear |
+| Suarify/kapas-katijah | 0.55 MB | Malay | MIT | far smaller than anything natural |
+
+The Suarify models meet the 5 to 15 MB target. The project prefers "a slightly larger natural-sounding model over an extremely small but
+robotic model", which is why they were not taken. They are worth a listen if size matters more.
+
+Data sets: mesolitica/Malaysian-TTS (75 GB) and v2 (319 GB) have no stated licence, are synthetic (made with F5-TTS) and include voices of named
+people. Malaysian-Emilia is CC-BY-NC-4.0. None is a sound basis for training a commercial voice. The malaya-speech repository (MIT) holds training
+code for several of the models above, no small Malay model that is newer.
+
+## One bilingual model or two?
+
+One. Its two Malaysian voices read Malay and English words in the same sentence with the same weights. Two models would double size and
+memory and would need a cut at every change of language, which in Malaysian speech is often within a phrase.

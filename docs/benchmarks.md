@@ -1,0 +1,54 @@
+# Benchmarks
+
+Measured on 1 January 2027 in a cloud machine with 4 virtual cores of an Intel Xeon at 2.1 GHz (AVX-512), 16 GB memory, Linux, Rust 1.100.1. The text
+is the 30 sentences in `tools/eval_sentences.tsv`, 96.6 s of audio. One run each, so take differences of a few percent as noise.
+
+Repeat them with `nusatts bench`. It needs about 15 s.
+
+## Engine, one thread
+
+| | 4 bits (default) | 8 bits | f32 | 4 bits, AVX2 | 4 bits, no SIMD choice (SSE2) | 4 bits, static musl program |
+|---|---|---|---|---|---|---|
+| Model file | 24.86 MB | 42.16 MB | 161.58 MB | 24.86 MB | 24.86 MB | 24.86 MB |
+| Loading | 12.5 ms | 19.4 ms | 96.7 ms | 12.2 ms | 12.9 ms | 16.6 ms |
+| Memory after loading | 33.6 MB | 50.8 MB | 172.4 MB | 33.4 MB | 33.6 MB | 31.0 MB |
+| Peak memory | 55.0 MB | 72.1 MB | 193.2 MB | 54.7 MB | 54.8 MB | 47.4 MB |
+| Real-time factor | 0.118 | 0.085 | 0.115 | 0.136 | 0.569 | 0.130 |
+| First audio, median (worst) | 84 (106) ms | 61 (83) ms | 81 (102) ms | 102 (131) ms | 422 (550) ms | 94 (118) ms |
+| Whole sentence, median | 380 ms | 272 ms | 368 ms | 421 ms | 1,832 ms | 407 ms |
+| CPU cores in use | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 | 1.0 |
+
+The program is 7.3 MB (7.4 MB with static musl, 6.1 MB for ARM64).
+
+With four sentences at a time the 4-bit model makes 33 s of audio a second on 3.8 cores, with a peak of 101 MB.
+
+The PyTorch original on one thread of the same machine: 0.53 s to load, real-time factor 0.09 to 0.12, peak memory 734 MB.
+
+## HTTP service
+
+Four workers, 4-bit model, `POST /v1/audio/speech/stream`, clients on the same machine (`tools/load_http.py`):
+
+| Clients at once | First audio, median (worst) | Whole answer, median (worst) | Seconds of audio a second |
+|---|---|---|---|
+| 1 | 87 (151) ms | 385 (619) ms | 8.5 |
+| 2 | 84 (157) ms | 358 (614) ms | 16.7 |
+| 4 | 85 (112) ms | 360 (636) ms | 33.3 |
+| 8 | 448 (693) ms | 749 (1,138) ms | 33.5 |
+| 16 | 1,230 (1,465) ms | 1,505 (1,915) ms | 33.1 |
+
+None of the 480 requests was refused. Peak memory of the server was 96 MB. Beyond one client for each worker, requests wait.
+
+## Correctness
+
+- Each stage of the f32 engine against PyTorch, on the same input: encoder within 3e-6, pitch within 2.4e-4 Hz, waveform within 1e-5.
+- A stream is bit for bit the same as one pass, for blocks of 5 to 244 frames.
+- Phonemes of 1,822 test lines: none differs from the original's. In a larger run of 36,030 lines one did: the original reads "1,940" as a year.
+  Lines with words that are in no table (208 and 4,000) were left out of these counts.
+- The ARM64 program in an emulator gives the same sentence as x86-64 within 9 of 32,767 steps.
+
+## Not measured
+
+- **Sound quality.** There was no listening test, and no speech recogniser or quality predictor was run. Scores in docs/research.md are the publisher's.
+- Speed on ARM64 hardware. An emulator says nothing about it.
+- A small virtual server with shared cores. Expect it to be slower than this machine.
+- Speed and memory of the other models in docs/research.md.

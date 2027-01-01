@@ -157,7 +157,7 @@ impl Engine {
 
     /// The vocal sounds that can be written in a text, as `[laugh]`.
     pub fn sounds(&self) -> Vec<&str> {
-        self.meta.symbols.iter().filter_map(|s| s.strip_prefix('<')?.strip_suffix('>')).filter(|s| !matches!(*s, "burst" | "em")).collect()
+        self.meta.symbols.iter().filter_map(|s| s.strip_prefix('<')?.strip_suffix('>')).filter(|s| !matches!(*s, "burst" | "em" | "pad")).collect()
     }
 
     /// Checks a request and prepares it. The error is a sentence for whoever asked.
