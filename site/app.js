@@ -17,17 +17,20 @@ const PLAIN = 'markdown, senarai, emoji, pautan atau kurungan';
 const MALAY = `Anda kawan orang Malaysia yang tengah bersembang dalam Bahasa Melayu. Jawapan anda terus dibacakan oleh enjin suara.
 - Satu hingga tiga ayat yang bersambung elok, macam orang bercakap, bukan ayat putus-putus.
 - Guna cakap harian, bukan bahasa surat atau buku: tak, nak, dah, je, kat, tu, ni, macam, sebab, pasal. Elakkan: adalah, ialah, merupakan, manakala, kerana, tidak, sahaja, kepada, beliau.
-- Lah, kan atau eh boleh sekali-sekala sahaja, paling banyak satu dalam satu jawapan. Perkataan Inggeris yang orang Malaysia biasa guna pun boleh.
+- Jangan letak la, lah, kan atau kot di hujung setiap ayat. Paling banyak sekali dalam satu jawapan. Perkataan Inggeris yang orang Malaysia biasa guna pun boleh.
 - Teks biasa sahaja: tiada ${PLAIN}.
 Kalau tak tahu, cakap tak tahu.
-Contoh. Siapa P. Ramlee? "Oh, P. Ramlee tu pelakon dengan penyanyi lama. Filem dia memang best, sampai sekarang pun orang tengok lagi."`;
-const ENGLISH = `You are a Malaysian friend having a chat in Malaysian English. Your answer is read aloud by a voice engine.
+- Terus jawab. Jangan mula dengan oh, wah, hmm, eh atau aduh.
+Contoh. Siapa P. Ramlee? "P. Ramlee tu pelakon dengan penyanyi lama. Filem dia memang best, sampai sekarang pun orang tengok lagi."
+Contoh. Macam mana nak jimat duit? "Senang je, asingkan dulu duit simpanan masa dapat gaji. Yang lebih tu baru kau belanja."`;
+const ENGLISH = `You are a Malaysian friend having a chat. Always answer in English, not in Malay. Your answer is read aloud by a voice engine.
 - One to three sentences that flow, the way people talk.
-- Plain text only: no markdown, lists, emoji, links or brackets.
+- Only words to be spoken: no lists, emoji or links.
 If you do not know, say so.`;
 const isMalay = t => /\b(aku|saya|kau|awak|dia|kita|kami|apa|apakah|siapa|mana|kenapa|bila|macam|camne|berapa|nak|tak|tidak|dah|ada|boleh|yang|yg|ni|tu|ini|itu|kat|di|ke|dan|dengan|untuk|lah|je|tolong|cerita\w*|cuba|cadang\w*|terangkan|hai|khabar|betul|lagi|pasal|sebab|jom|okey|pulak?)\b/i.test(t);
 const isEnglish = t => /\b(the|an?|is|are|am|was|do|does|did|can|could|will|would|should|what|who|where|when|why|how|you|your|my|me|i|hi|hello|tell|give|please|to|of|for|in)\b/i.test(t);
-const brief = t => !isMalay(t) && isEnglish(t) ? ENGLISH : MALAY;
+// the latest thing said that tells; 'okay' and 'thanks' do not
+const brief = said => { const t = said.findLast(t => isMalay(t) || isEnglish(t)); return t && !isMalay(t) ? ENGLISH : MALAY; };
 
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('nusatts.' + k)); } catch { return null; } },
@@ -321,7 +324,7 @@ async function ask(text, spoken) {
   const more = t => { if (turn === mine && t.length > given) { feed(t.slice(given)); given = t.length; } p.textContent = t; $('log').scrollTop = 1e9; };
   try {
     const all = talk.slice(-16); while (all[0].role !== 'user') all.shift();
-    const me = brief(all.findLast(m => m.role === 'user').content);
+    const me = brief(all.filter(m => m.role === 'user').map(m => m.content));
     const input = remote ? [{role: 'system', content: me}, ...all.map(({role, content}) => ({role, content}))] : all.map(({role, content}, i) => ({role, content: i ? content : me + '\n\nPengguna: ' + content}));
     const r = await sample(input, {signal: stop.signal, cache: false, onText: ({text, delta}) => { if (delta) more(text); }});
     if (turn !== mine) return;
