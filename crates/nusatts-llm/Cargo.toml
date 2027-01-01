@@ -1,0 +1,10 @@
+[package]
+name = "nusatts-llm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+nusatts-core = { workspace = true }
+memmap2 = "0.9"

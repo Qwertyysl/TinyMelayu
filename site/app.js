@@ -12,25 +12,11 @@ const EXAMPLES = {
   'Berita': 'Kuala Lumpur, Jabatan Meteorologi Malaysia meramalkan hujan lebat di beberapa negeri di Pantai Timur sehingga hujung minggu ini.',
   'Manglish': 'Wah, this one damn nice lah! You want to tapau some for your family or not?',
 };
-// What the language model is told. A small one follows one language better than a rule about two, so the page looks at the question.
-const PLAIN = 'markdown, senarai, emoji, pautan atau kurungan';
-const MALAY = `Anda kawan orang Malaysia yang tengah bersembang dalam Bahasa Melayu. Jawapan anda terus dibacakan oleh enjin suara.
-- Satu hingga tiga ayat yang bersambung elok, macam orang bercakap, bukan ayat putus-putus.
-- Guna cakap harian, bukan bahasa surat atau buku: tak, nak, dah, je, kat, tu, ni, macam, sebab, pasal. Elakkan: adalah, ialah, merupakan, manakala, kerana, tidak, sahaja, kepada, beliau.
-- Jangan letak la, lah, kan atau kot di hujung setiap ayat. Paling banyak sekali dalam satu jawapan. Perkataan Inggeris yang orang Malaysia biasa guna pun boleh.
-- Teks biasa sahaja: tiada ${PLAIN}.
-Kalau tak tahu, cakap tak tahu.
-- Terus jawab. Jangan mula dengan oh, wah, hmm, eh atau aduh.
-Contoh. Siapa P. Ramlee? "P. Ramlee tu pelakon dengan penyanyi lama. Filem dia memang best, sampai sekarang pun orang tengok lagi."
-Contoh. Macam mana nak jimat duit? "Senang je, asingkan dulu duit simpanan masa dapat gaji. Yang lebih tu baru kau belanja."`;
-const ENGLISH = `You are a Malaysian friend having a chat. Always answer in English, not in Malay. Your answer is read aloud by a voice engine.
-- One to three sentences that flow, the way people talk.
-- Only words to be spoken: no lists, emoji or links.
-If you do not know, say so.`;
-const isMalay = t => /\b(aku|saya|kau|awak|dia|kita|kami|apa|apakah|siapa|mana|kenapa|bila|macam|camne|berapa|nak|tak|tidak|dah|ada|boleh|yang|yg|ni|tu|ini|itu|kat|di|ke|dan|dengan|untuk|lah|je|tolong|cerita\w*|cuba|cadang\w*|terangkan|hai|khabar|betul|lagi|pasal|sebab|jom|okey|pulak?)\b/i.test(t);
-const isEnglish = t => /\b(the|an?|is|are|am|was|do|does|did|can|could|will|would|should|what|who|where|when|why|how|you|your|my|me|i|hi|hello|tell|give|please|to|of|for|in)\b/i.test(t);
-// the latest thing said that tells; 'okay' and 'thanks' do not
-const brief = said => { const t = said.findLast(t => isMalay(t) || isEnglish(t)); return t && !isMalay(t) ? ENGLISH : MALAY; };
+const ME = `Anda pembantu suara Malaysia yang mesra. Jawapan anda terus dibacakan oleh enjin suara, jadi:
+- jawab dalam bahasa pengguna: Melayu Malaysia, Inggeris Malaysia, atau campuran seperti cara mereka bercakap;
+- satu hingga tiga ayat pendek, macam orang berbual;
+- teks biasa sahaja: tiada markdown, senarai, emoji, pautan atau kurungan.
+Kalau tak tahu, cakap tak tahu.`;
 
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('nusatts.' + k)); } catch { return null; } },
@@ -324,8 +310,7 @@ async function ask(text, spoken) {
   const more = t => { if (turn === mine && t.length > given) { feed(t.slice(given)); given = t.length; } p.textContent = t; $('log').scrollTop = 1e9; };
   try {
     const all = talk.slice(-16); while (all[0].role !== 'user') all.shift();
-    const me = brief(all.filter(m => m.role === 'user').map(m => m.content));
-    const input = remote ? [{role: 'system', content: me}, ...all.map(({role, content}) => ({role, content}))] : all.map(({role, content}, i) => ({role, content: i ? content : me + '\n\nPengguna: ' + content}));
+    const input = remote ? [{role: 'system', content: ME}, ...all.map(({role, content}) => ({role, content}))] : all.map(({role, content}, i) => ({role, content: i ? content : ME + '\n\nPengguna: ' + content}));
     const r = await sample(input, {signal: stop.signal, cache: false, onText: ({text, delta}) => { if (delta) more(text); }});
     if (turn !== mine) return;
     more(r.text); answer.content = r.text; talk.push(answer); flush();
