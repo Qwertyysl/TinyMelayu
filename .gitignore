@@ -1,6 +1,7 @@
 /target
 /models/*
 !/models/README.md
+!/models/nusatts.ntts
 __pycache__/
 *.pt
 *.onnx

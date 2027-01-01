@@ -1,0 +1,26 @@
+[Unit]
+Description=NUSATTS Malaysian text to speech
+After=network.target
+
+[Service]
+ExecStart=/usr/local/bin/nusatts serve --listen 127.0.0.1:8080 --workers 2 --queue 16
+Environment=NUSATTS_MODEL=/var/lib/nusatts/nusatts.ntts
+# NUSATTS_API_KEY=... when clients must show a key; the file should be readable by root only
+EnvironmentFile=-/etc/nusatts.env
+Restart=on-failure
+# --grace is 30 s
+TimeoutStopSec=40
+MemoryMax=300M
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6
+MemoryDenyWriteExecute=yes
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

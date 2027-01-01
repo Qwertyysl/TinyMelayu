@@ -40,7 +40,7 @@ const HELP: &str = "nusatts - Malaysian text to speech, in Rust
           --input DIR                 am.pt, voc.pt, meta.json and styles.json of Tiny-TTS
       -o, --output FILE               [models/nusatts.ntts]
           --precision f32|q8|q4       of all weights
-          --text P, --decoder P, --vocoder P     of one network [q8, q8, q8]
+          --text P, --decoder P, --vocoder P     of one network [q4, q4, q4]
           --styles all|few|none|LIST  LIST is separated by ; [few]
           --revision HASH             where the files came from, if not the revision this version was written for
 
@@ -171,7 +171,7 @@ fn serve(a: Args) -> Result<()> {
 }
 
 fn convert(a: Args) -> Result<()> {
-    let p = |x: &Option<String>| x.as_deref().unwrap_or("q8").parse();
+    let p = |x: &Option<String>| x.as_deref().unwrap_or("q4").parse();
     let output = a.output.unwrap_or_else(|| "models/nusatts.ntts".into());
     if let Some(d) = output.parent() {
         std::fs::create_dir_all(d)?;

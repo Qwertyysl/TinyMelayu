@@ -1,0 +1,10 @@
+[Unit]
+Description=Look for a newer NUSATTS voice model every day
+
+[Timer]
+OnCalendar=*-*-* 03:20
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

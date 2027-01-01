@@ -1,0 +1,17 @@
+[Unit]
+Description=Take the newest NUSATTS voice model
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/nusatts/get-model.sh
+Environment=NUSATTS_BIN=/usr/local/bin/nusatts MODEL=/var/lib/nusatts/nusatts.ntts PRECISION=q4
+# the service loads the model once, at its start
+Environment="ON_CHANGE=systemctl try-restart nusatts.service"
+Nice=15
+ProtectSystem=strict
+ReadWritePaths=/var/lib/nusatts
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
