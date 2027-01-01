@@ -40,6 +40,9 @@ rustup target add wasm32-unknown-unknown
 scripts/build-site.sh && python3 -m http.server -d target/site 8000      # http://localhost:8000
 ```
 
+To talk with it, `.github/workflows/talk.yml` runs a small language model beside the page on a GitHub runner for a short test:
+[docs/talk.md](docs/talk.md).
+
 ## The newest voice model
 
 `scripts/get-model.sh` takes the newest published revision of the voice model, checks it, converts it and lets it speak before it replaces the

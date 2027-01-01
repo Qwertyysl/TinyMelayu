@@ -24,8 +24,9 @@
   <div id="compose">
     <div id="modes" role="group" aria-label="Mod" hidden>
       <button id="mode-read" aria-pressed="true">Baca teks saya</button>
-      <button id="mode-chat" aria-pressed="false">Berbual dengan Claude</button>
+      <button id="mode-chat" aria-pressed="false">Berbual dengan <span class="who">Claude</span></button>
     </div>
+    <label id="key-row" for="key" hidden>Kata laluan<input id="key" type="password" autocomplete="current-password"></label>
     <div id="log" aria-live="polite" hidden></div>
     <label for="text" id="text-label">Teks untuk dibaca</label>
     <textarea id="text" rows="5">Selamat pagi! Terima kasih kerana menelefon. Saya boleh bantu semak tempahan, tukar tarikh, atau jawab soalan pasal harga. Kalau you prefer English, that's fine too.</textarea>

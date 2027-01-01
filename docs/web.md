@@ -22,7 +22,7 @@ repository after 60 days without a commit; one click under Actions starts them a
 - The model file is kept in the browser and fetched again only when it has changed.
 - "Guna suara saya" uses the speech recognition of the browser, which Chrome does on Google's servers and Firefox does not have.
 - Where the page runs as an artifact in claude.ai, it can also let Claude answer and speak the answers. On GitHub Pages it only reads
-  text: an assistant there would need a server to keep its key.
+  text: an assistant there would need a server to keep its key. To talk with a small language model, see [talk.md](talk.md).
 
 ## Speed
 

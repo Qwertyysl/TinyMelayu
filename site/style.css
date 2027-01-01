@@ -20,7 +20,7 @@ progress::-webkit-progress-bar { background: #0003 } progress::-webkit-progress-
 #bench { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 28px 48px; padding-block: 28px }
 @media (max-width: 760px) { #bench { grid-template-columns: minmax(0, 1fr) } }
 label, legend { font-weight: 600; font-size: 15px }
-textarea, select, input[type=number], button { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; min-height: 44px; padding: 8px 14px }
+textarea, select, input[type=number], input[type=password], button { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; min-height: 44px; padding: 8px 14px }
 textarea { display: block; width: 100%; margin-block: 6px 10px; font-size: 18px; resize: vertical }
 button { cursor: pointer; font-weight: 600 } button:hover:enabled { background: var(--soft) } button:disabled { opacity: .5; cursor: default }
 .main { background: var(--sun); border-color: var(--sun); color: #26090d; padding-inline: 28px } .main:hover:enabled { background: #ffdf74 }
@@ -29,6 +29,7 @@ button { cursor: pointer; font-weight: 600 } button:hover:enabled { background: 
 .chips button { font-size: 14px; font-weight: 500; background: var(--soft); border-color: transparent; padding: 6px 12px }
 #act { margin-block: 16px 8px } #act select { flex: 0 1 170px }
 #modes { margin-bottom: 16px } #modes [aria-pressed=true] { background: var(--ink); color: var(--bg); border-color: var(--ink) }
+#key-row { display: block; margin-bottom: 14px } #key { display: block; width: 100%; margin-top: 6px }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 400 } input[type=checkbox] { width: 20px; height: 20px; flex: none; accent-color: var(--red) }
 #log { max-height: 320px; overflow-y: auto; margin-bottom: 14px; display: grid; gap: 8px }
 #log p { margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--soft); max-width: 88%; justify-self: start; white-space: pre-wrap; overflow-wrap: anywhere }

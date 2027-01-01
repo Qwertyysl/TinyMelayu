@@ -259,7 +259,8 @@ function options() {
 }
 
 // ---- reading, listening, chatting ----
-let chat = false, sample = null, thinking = null, writing = 0, ear = null;
+let who = 'Claude'; // the one who answers
+let chat = false, sample = null, remote = false, thinking = null, writing = 0, ear = null;
 const talk = []; // what was said, for Claude: {role, content}
 
 function buttons() {
@@ -293,12 +294,12 @@ async function ask(text) {
   const answer = {role: 'assistant', content: ''};
   // a turn that was cut short is remembered as far as it was heard, so that both speak of the same thing
   mine.cut = h => { answer.content = h || '(disampuk sebelum sempat bercakap)'; if (!talk.includes(answer)) talk.push(answer); p.textContent = h ? h + ' …' : '(disampuk)'; };
-  state('Claude sedang berfikir…'); buttons();
+  state(who + ' sedang berfikir…'); buttons();
   let given = 0;
   const more = t => { if (turn === mine && t.length > given) { feed(t.slice(given)); given = t.length; } p.textContent = t; $('log').scrollTop = 1e9; };
   try {
     const all = talk.slice(-16); while (all[0].role !== 'user') all.shift();
-    const input = all.map((m, i) => i ? m : {...m, content: ME + '\n\nPengguna: ' + m.content});
+    const input = remote ? [{role: 'system', content: ME}, ...all] : all.map((m, i) => i ? m : {...m, content: ME + '\n\nPengguna: ' + m.content});
     const r = await sample(input, {signal: stop.signal, cache: false, onText: ({text, delta}) => { if (delta) more(text); }});
     if (turn !== mine) return;
     more(r.text); answer.content = r.text; talk.push(answer); flush();
@@ -309,9 +310,31 @@ async function ask(text) {
       if (['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed'].includes(e.code)) {
         mode(false); $('modes').hidden = true; $('text').value = text;
         state('Claude tidak dibenarkan di sini. Anda masih boleh mendengar teks anda sendiri.');
-      } else state({rate_limited: 'Had penggunaan Claude sudah dicapai. Cuba lagi nanti.', refused: 'Claude menolak permintaan itu. Cuba tanya dengan cara lain.', session_expired: 'Log masuk semula ke Claude dahulu.'}[e.code] || 'Claude tidak dapat menjawab. Cuba lagi sebentar nanti.');
+      } else state({rate_limited: 'Had penggunaan Claude sudah dicapai. Cuba lagi nanti.', refused: 'Claude menolak permintaan itu. Cuba tanya dengan cara lain.', session_expired: 'Log masuk semula ke Claude dahulu.', key: 'Kata laluan salah. Semak dan cuba lagi.', replaced: 'Soalan lain masuk dahulu. Cuba lagi.', gone: 'Sambungan terputus. Mungkin masa sesi sudah tamat.'}[e.code] || who + ' tidak dapat menjawab. Cuba lagi sebentar nanti.');
     }
   } finally { if (thinking === stop) thinking = null; buttons(); }
+}
+// the language model beside this page (scripts/talk.mjs), called as claude.ai's sample is
+function beside(messages, {signal, onText}) {
+  return new Promise((ok, no) => {
+    const ws = new WebSocket(new URL('chat', location.href).href.replace(/^http/, 'ws'));
+    const wrong = code => Object.assign(new Error(code), {code});
+    let text = '';
+    signal.addEventListener('abort', () => { ws.close(); no(wrong('cancelled')); });
+    ws.onopen = () => ws.send(JSON.stringify({key: $('key').value, messages}));
+    ws.onmessage = e => {
+      const m = JSON.parse(e.data);
+      if (m.text) { text += m.text; onText({text, delta: m.text}); } else if (m.done) ok({text}); else if (m.error) no(wrong(m.error));
+    };
+    ws.onclose = () => no(wrong('gone'));
+  });
+}
+function besides() {
+  who = site.llm.name; sample = beside; remote = true;
+  document.querySelectorAll('.who').forEach(e => { e.textContent = who; });
+  $('chat-note').textContent = ` Dalam mod berbual, mesej anda dihantar kepada ${who}, model bahasa kecil yang berjalan di pelayan halaman ini, bukan dalam pelayar anda. Ia kerap tersilap fakta; jangan bergantung pada jawapannya.`;
+  $('modes').hidden = $('chat-note').hidden = false;
+  mode(true);
 }
 const say = t => chat ? ask(t) : read(t);
 
@@ -324,7 +347,8 @@ function mode(on) {
   $('text').placeholder = on ? 'Contoh: cadangkan tempat makan best di Ipoh' : '';
   for (const i of ['examples', 'sound']) $(i).hidden = on;
   $('slow').parentElement.hidden = on; $('log').hidden = !on || !talk.length;
-  state(on ? 'Claude menjawab, suara ini membacakannya. Mesej dihantar kepada Claude.' : 'Sedia'); buttons();
+  $('key-row').hidden = !on || !site?.llm?.key;
+  state(on ? `${who} menjawab, suara ini membacakannya.` + (remote ? '' : ' Mesej dihantar kepada Claude.') : 'Sedia'); buttons();
 }
 
 const Ear = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -379,6 +403,7 @@ shown(); size.observe($('wave')); requestAnimationFrame(frame);
     model = weights;
     await start();
     options(); $('load').hidden = true; state('Sedia. Tekan Cakap.'); buttons();
+    if (site.llm) besides();
   } catch (e) { fail('Halaman tidak dapat dimulakan: ' + e.message); }
 })();
 
