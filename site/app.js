@@ -27,7 +27,7 @@ const fail = t => { state(t); $('load').hidden = true; };
 const number = (x, d = 1) => x.toLocaleString('ms-MY', {minimumFractionDigits: d, maximumFractionDigits: d});
 
 // ---- the engine: a worker that is replaced when it is interrupted ----
-let site, module, model, worker, ready, info;
+let site, code, module, model, worker, ready, info;
 let factor = 0.5; // seconds of work for a second of sound, as last measured here
 
 async function fetched(url, size, seen) {
@@ -60,7 +60,7 @@ async function kept(url, size, seen) {
 
 function start() {
   worker?.terminate();
-  const w = worker = new Worker('worker.js');
+  const w = worker = new Worker(code);
   ready = new Promise((yes, no) => {
     w.onmessage = ({data: m}) => {
       if (w !== worker) return;
@@ -367,10 +367,15 @@ shown(); size.observe($('wave')); requestAnimationFrame(frame);
     if (!r.ok) throw new Error('site.json: ' + r.status);
     site = await r.json();
     const total = site.wasm.size + site.model.size, got = {wasm: 0, model: 0};
-    const seen = k => n => { got[k] = n; const d = got.wasm + got.model; $('load').value = d / total; state(`Memuat turun enjin dan model suara: ${number(d / 1e6, 0)} daripada ${number(total / 1e6, 0)} MB`); };
-    const [code, weights] = await Promise.all([fetched(site.wasm.file, site.wasm.size, seen('wasm')), kept(site.model.file, site.model.size, seen('model'))]);
+    const seen = k => n => { if ($('load').hidden) return; got[k] = n; // after a failure its message stays
+      const d = got.wasm + got.model; $('load').value = d / total; state(`Memuat turun enjin dan model suara: ${number(d / 1e6, 0)} daripada ${number(total / 1e6, 0)} MB`); };
+    // from a blob, since a page in a sandboxed frame may not start a worker from an address
+    const own = await fetch('worker.js', {cache: 'no-cache'});
+    if (!own.ok) throw new Error('worker.js: ' + own.status);
+    code = URL.createObjectURL(new Blob([await own.text()], {type: 'text/javascript'}));
+    const [engine, weights] = await Promise.all([fetched(site.wasm.file, site.wasm.size, seen('wasm')), kept(site.model.file, site.model.size, seen('model'))]);
     state('Menghidupkan enjin…');
-    try { module = await WebAssembly.compile(code); } catch (e) { throw new Error('pelayar ini tidak dapat menjalankan enjin (perlu WebAssembly SIMD): ' + e.message); }
+    try { module = await WebAssembly.compile(engine); } catch (e) { throw new Error('pelayar ini tidak dapat menjalankan enjin (perlu WebAssembly SIMD): ' + e.message); }
     model = weights;
     await start();
     options(); $('load').hidden = true; state('Sedia. Tekan Cakap.'); buttons();
