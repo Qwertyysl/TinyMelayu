@@ -63,6 +63,9 @@ instructions, four questions in a row:
 | 3 | 0.1 s | 0.2 to 0.6 s | 27 to 30 |
 | 4 | 0.1 s | 0.2 to 0.6 s | 36 to 38 |
 
+On a processor with AVX2 but without AVX-512, two of them make 10 to 14 tokens a second instead of 18 to 22. The uncut Gemma 4 E2B needs 1.8 GB
+and makes 13 to 15. Cutting it (`trim`) works on a server with 2 GB: it keeps only 30 MB of its own in memory.
+
 The first question of all takes 0.3 to 0.5 s longer, since the instructions are read then. To each answer come the half second of silence by
 which the ear knows that someone has finished, 0.1 to 0.2 s of writing it down (up to 0.6 s when the language model is writing at that moment),
 and the voice's own first sound in the visitor's browser (0.3 s, [web.md](web.md)).
@@ -99,7 +102,7 @@ project cuts Google's own 4-bit file
 |---|---|---|
 | Size | 3,350 MB | **1,334 MB** |
 | Word pieces | 262,144 | 43,608 |
-| Tokens a second, two threads of a 2.1 GHz Xeon, both at the same time | 10.9 | 16.9 |
+| Tokens a second, two threads of a 2.1 GHz Xeon | 13 to 15 | 18 to 22 |
 
 Two thirds of the file is two tables with a row for each piece of a word, in about 140 languages. `nusatts-talk trim` keeps the rows named in
 `models/gemma-ms-en.keep`. One of the two tables, and the small matrix beside it, are also rounded from 6 bits to 4; the rest of the network is left alone. The method is that of
@@ -141,7 +144,7 @@ sentences of this project's own voice, a far easier test than people, without a 
 ## Which language model
 
 Eleven were asked the same seven things in Malay, mixed Malay and English, and English (1 January 2027, 4-bit files, one answer each, read by
-the developer's assistant and not by a panel). Speed is on two threads of a 2.1 GHz Xeon that ran a second model at the same time.
+the developer's assistant and not by a panel). Speed is with llama.cpp on two threads of a 2.1 GHz Xeon that ran a second model at the same time.
 
 | Model | File | Tokens a second | Malay |
 |---|---|---|---|

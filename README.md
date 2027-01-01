@@ -21,7 +21,7 @@ http://127.0.0.1:8080, and see [docs/api.md](docs/api.md#full-duplex). The serve
 |---|---|---|
 | Model file | 20.0 MB | 42.2 MB |
 | Peak memory | 55 MB | 72 MB |
-| Time to load | 13 ms | 19 ms |
+| Time to load | 26 ms | 19 ms |
 | Real-time factor (lower is faster) | 0.12 | 0.08 |
 | First audio when streaming, median | 84 ms | 61 ms |
 

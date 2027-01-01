@@ -260,7 +260,7 @@ fn to_three(b: &[u8]) -> [u8; 3] {
 
 fn from_three(b: &[u8]) -> [u8; 4] {
     let x = u32::from_le_bytes([b[0], b[1], b[2], 0]);
-    std::array::from_fn(|k| ((x >> (6 * k) & 7) + 4 | ((x >> (6 * k + 3) & 7) + 4) << 4) as u8)
+    std::array::from_fn(|k| (((x >> (6 * k) & 7) + 4) | (((x >> (6 * k + 3) & 7) + 4) << 4)) as u8)
 }
 
 /// The scale with the least squared error for one group of weights: the extreme value gets the lowest code, or a little less is clipped.
