@@ -48,7 +48,8 @@ EAR=ear LLM_NAME="Gemma 4 E2B kecil" node scripts/talk.mjs            # http://1
 
 ## The small Gemma 4
 
-No Gemma 4 that others had made smaller was good at Malay (1 January 2027). So this project cuts Google's own 4-bit file
+Others have made Gemma 4 smaller, but none that was found is made for Malay, and the two tried below were bad at it (1 January 2027). So this
+project cuts Google's own 4-bit file
 (`google/gemma-4-E2B-it-qat-q4_0-gguf`), which takes two seconds:
 
 | | Google's file | Cut |
@@ -68,7 +69,11 @@ Two thirds of the file is two tables with a row for each piece of a word, in abo
   Mandarin phrase, which the small one got wrong, and one choice of words.
 - **What is lost:** other languages, Chinese, Tamil and Jawi script among them, and emoji. Choose "Gemma 4 E2B" in the workflow for those.
 
-Others tried, same questions:
+- **Another list:** `scripts/pick-pieces.py` makes one from your own text. This one used `80:` for Wikipedia and the questions about it, `20:` for
+  posts, forums and their translations, `5:` for TinyStories, `3:` for the general questions, `1:` for the instructions and answers. Each 10,000
+  pieces more are 86 MB; with half these numbers and less there are 56,500 pieces, 1.57 GB, and English and names lose half as much.
+
+Others tried:
 
 | File | Size | Malay |
 |---|---|---|

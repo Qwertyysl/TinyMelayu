@@ -152,7 +152,7 @@ const silence = t => { t.nodes.forEach(n => { n.onended = null; n.stop(); }); t.
 function finish() {
   const t = turn;
   if (!t.done || t.nodes.length || t.waiting.length) return;
-  paint(); turn = null; last = {peaks: t.peaks, now: t.made, all: t.made}; draw();
+  paint(); past(t); turn = null; last = {peaks: t.peaks, now: t.made, all: t.made}; draw();
   const gaps = t.gaps ? ` Terputus ${t.gaps} kali kerana peranti ini perlahan.` : '';
   state(`Selesai: ${number(t.made)} s suara dibuat dalam ${number(t.work)} s. Bunyi pertama ${Math.round(t.first)} ms.${gaps}`);
   buttons(); t.over?.();
@@ -167,7 +167,7 @@ function interrupt() {
   if (!t) return;
   paint();
   const h = audio ? heard(t) : 0;
-  silence(t); turn = null; last = {peaks: t.peaks, now: h, all: t.made};
+  silence(t); if (h) past(t); turn = null; last = {peaks: t.peaks, now: h, all: t.made};
   t.cut?.(t.sentences.filter(s => s.start < h).map(s => s.text).join(' '));
   if (!t.done) start().then(buttons, e => fail(e.message));
   state(`Disampuk selepas ${number(h)} s`);
@@ -380,10 +380,14 @@ const TAP = `registerProcessor('tap', class extends AudioWorkletProcessor {
 });`;
 let mic = null; // {stream, ws, nodes}
 const words = t => t.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
-// is this the voice itself, come back through the microphone? Three words or more, most of them in the order just spoken.
-function echo(text, t) {
-  const a = words(text), b = words(t.sentences.map(s => s.text).join(' '));
-  if (a.length < 3) return false;
+// Is this the voice itself, come back through the microphone? Most of its words in the order just spoken; fewer than three words only if it
+// has heard itself before. The end of an answer comes back after the answer is over, so that is remembered for a while.
+let before = {sentences: [], at: -1e9};
+const past = t => { before = {sentences: t.sentences, at: performance.now()}; };
+function echo(text, again) {
+  const near = performance.now() - before.at < 3000 ? before.sentences : [];
+  const a = words(text), b = words([...near, ...turn?.sentences ?? []].map(s => s.text).join(' '));
+  if (!a.length || (a.length < 3 && !again)) return false;
   let best = new Array(b.length + 1).fill(0); // the longest run of words common to both, gaps allowed
   for (const w of a) { const row = [0]; for (let j = 0; j < b.length; j++) row.push(b[j] === w ? best[j] + 1 : Math.max(best[j + 1], row[j])); best = row; }
   return best[b.length] >= 0.7 * a.length;
@@ -431,7 +435,7 @@ function noticed(m, {ready, speech, heard: text, error}) {
     if (!turn || held) state('Mendengar…');
     return;
   }
-  const own = turn && text && echo(text, turn);
+  const own = text && echo(text, m.echoes > 0);
   if (own && ++m.echoes === 2) state('Saya terdengar suara sendiri. Fon kepala akan membantu.');
   if (!text || own || (turn && /^(h+m+|m+|u+h+|e+h+|a+h+)\W*$/i.test(text))) { const was = held; go(); if (!turn) state('Saya dengar. Cakaplah…'); else if (was) state('Menyambung…'); return; }
   ask(text, true);
