@@ -79,13 +79,13 @@ function start() {
 // ---- a turn: what is being spoken now ----
 let audio, turn = null;
 
-function begin() {
+function begin(whole) {
   interrupt();
   audio ??= new AudioContext();
   audio.resume();
   const c = config();
   turn = {c, blocks: [], sentences: [], made: 0, work: 0, waiting: [], held: 0, sent: 0, at: 0, nodes: [], asked: 0, first: 0, done: false, gaps: 0, peaks: []};
-  worker.postMessage({type: 'begin', config: c});
+  worker.postMessage({type: 'begin', config: {...c, whole}});
   $('said').replaceChildren();
   state('Menyediakan suara…');
   buttons();
@@ -271,7 +271,7 @@ function halt() { clearInterval(writing); writing = 0; thinking?.abort(); thinki
 
 function read(text) {
   if (!text.trim()) return state('Tulis sesuatu dahulu.');
-  halt(); begin(); turn.slow = $('slow').checked;
+  halt(); begin(!$('slow').checked); turn.slow = $('slow').checked;
   if (!turn.slow) { feed(text); return flush(); }
   const words = text.match(/\S+\s*/g); // 15 words a second
   const mine = turn;
@@ -288,7 +288,7 @@ async function ask(text) {
   if (!text.trim()) return state('Tulis atau cakap sesuatu dahulu.');
   halt();
   talk.push({role: 'user', content: text.trim()}); const q = line('me', text.trim()); $('text').value = ''; store.set('chat', '');
-  begin();
+  begin(false);
   const mine = turn, stop = thinking = new AbortController(), p = line('it', '…');
   const answer = {role: 'assistant', content: ''};
   // a turn that was cut short is remembered as far as it was heard, so that both speak of the same thing

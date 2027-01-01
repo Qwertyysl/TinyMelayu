@@ -24,7 +24,7 @@ const info = JSON.parse(call(x.load, ...give(readFileSync(model))));
 console.log(`load ${(performance.now() - t).toFixed(0)} ms; revision ${info.about.source.revision}`);
 
 let bad = 0;
-const config = {speed: 1, pitch: 0, pause: 1, seed: 7};
+const config = {speed: 1, pitch: 0, pause: 1, seed: 7, whole: true};
 for (const [voice, language, style, line] of [
   ['malay_female', 'ms', 'plain', 'Kau dah makan ke belum?'],
   ['malay_male', 'en-my', 'plain', 'Actually, aku rasa kita boleh buat benda ni dengan lebih baik.'],

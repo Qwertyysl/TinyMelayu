@@ -27,6 +27,7 @@ struct State {
     turn: Turn,
     /// Nothing of this turn was spoken yet.
     fresh: bool,
+    whole: bool,
     /// Text not spoken yet.
     text: String,
     reply: Vec<u8>,
@@ -43,6 +44,8 @@ struct Config {
     pitch: f32,
     pause: f32,
     seed: u64,
+    /// The page has the whole text already and sends it in one piece.
+    whole: bool,
 }
 
 /// Runs `f`, keeps what it says, and returns 1, or 0 after an error.
@@ -104,6 +107,7 @@ pub unsafe extern "C" fn begin(p: *mut u8, n: usize) -> i32 {
         (s.turn, s.fresh) = (Turn::default(), true);
         s.text.clear();
         let c: Config = serde_json::from_slice(&b).map_err(|e| e.to_string())?;
+        s.whole = c.whole;
         let lang: Lang = c.language.parse().map_err(|e| format!("{e}"))?;
         s.request = Request { text: "a".into(), lang, voice: c.voice, style: c.style, speed: c.speed, pitch: c.pitch, pause: c.pause, seed: c.seed };
         s.engine.as_ref().ok_or("no model")?.prepare(&s.request)?;
@@ -131,7 +135,7 @@ pub extern "C" fn next(all: i32) -> i32 {
         let cut = Engine::first_sentence(&s.text).unwrap_or(if all != 0 { s.text.len() } else { 0 });
         let rest = s.text.split_off(cut);
         s.request.text = std::mem::replace(&mut s.text, rest);
-        if s.fresh && !s.request.text.trim().is_empty() && !s.text.trim().is_empty() {
+        if s.fresh && s.whole && !s.request.text.trim().is_empty() && !s.text.trim().is_empty() {
             s.turn = Turn::of_many();
         }
         Ok(s.request.text.clone())
