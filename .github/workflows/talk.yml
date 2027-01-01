@@ -3,6 +3,7 @@
 # password that the page asks for (Settings > Secrets and variables > Actions). See docs/talk.md.
 # A push that touches these files only tests the same thing on the runner, with no way in from outside.
 name: Talk
+run-name: ${{ github.event_name == 'workflow_dispatch' && 'SESI BERBUAL (ada pautan)' || 'Ujian automatik (tiada pautan, jangan Re-run)' }}
 on:
   workflow_dispatch:
     inputs:
