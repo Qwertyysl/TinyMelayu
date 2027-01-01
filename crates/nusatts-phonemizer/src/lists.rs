@@ -31,6 +31,10 @@ pub struct Lists {
     pub lost: Map,
     pub letters: Map,
     pub sure: Map,
+    /// Our own corrections (data/ms-own.txt), for Malay lines only: words that are Malay there although the reference reads them as American
+    /// English or with the wrong e, and short forms of chats.
+    pub own: Map,
+    pub own_short: Map,
 }
 
 pub fn lists() -> &'static Lists {
@@ -38,7 +42,8 @@ pub fn lists() -> &'static Lists {
     L.get_or_init(|| {
         let mut all: HashMap<&str, Map> = HashMap::new();
         let mut name = "";
-        for line in include_str!("../data/ms-lists.txt").lines() {
+        let own = include_str!("../data/ms-own.txt").replace('@', "@OWN_").leak();
+        for line in include_str!("../data/ms-lists.txt").lines().chain(own.lines()) {
             if let Some(n) = line.strip_prefix('@') {
                 name = n;
                 all.insert(n, Map::new());
@@ -75,6 +80,8 @@ pub fn lists() -> &'static Lists {
             lost: map("LOST"),
             letters: map("LETTERS"),
             sure: map("SURE"),
+            own: map("OWN_READ"),
+            own_short: map("OWN_SHORT"),
         }
     })
 }

@@ -62,6 +62,18 @@ model needs in memory is at least that, plus its codec. Sound is the publisher's
 The Suarify models meet the 5 to 15 MB target. The project prefers "a slightly larger natural-sounding model over an extremely small but
 robotic model", which is why they were not taken. They are worth a listen if size matters more.
 
+Looked at again later the same day, among the 400 newest models tagged as Malay speech: Tiny-TTS is still at the same revision.
+
+| Newer | Size | Why not |
+|---|---|---|
+| nurfaizfoat/berbual-bm-v2.6 (30 December 2026) | 1.1 B parameters, 2.2 GB, 48 kHz; its speed is given on an RTX 4090 | CC-BY-NC-4.0, far too large for a browser or a small server |
+| doktorsiapa/tinyvoca-ms-f2m2 (1 January 2027) | 21 MB ONNX | its card asks to keep it private until licence and consent of the voices are cleared |
+| Suarify/kuih-tts v0.2 (30 December 2026) | 1 MB | smaller still than the 9 MB ones above |
+| ZONOS3, VoxCPM2, Drama 3 | large multilingual models | not made for Malay; not run here |
+
+The author of Berbual-BM measured words wrong in 50 Malay sentences with a speech recogniser: 2.3% for Tiny-TTS, 5.3% for Berbual-BM, 6.3% for
+Microsoft's Yasmin, 10.1% for MMS. That is about clear words, not about sounding natural.
+
 Data sets: mesolitica/Malaysian-TTS (75 GB) and v2 (319 GB) have no stated licence, are synthetic (made with F5-TTS) and include voices of named
 people. Malaysian-Emilia is CC-BY-NC-4.0. None is a sound basis for training a commercial voice. The malaya-speech repository (MIT) holds training
 code for several of the models above, no small Malay model that is newer.

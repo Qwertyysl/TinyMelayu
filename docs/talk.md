@@ -46,6 +46,29 @@ EAR=ear LLM_NAME="Gemma 4 E2B kecil" node scripts/talk.mjs            # http://1
 
 `ear` is a folder with the five files that the workflow fetches in "Fetch the speech recognition". Without `EAR` one can only type.
 
+### What a server needs
+
+Measured on an Intel Xeon at 2.1 GHz with AVX-512, 1 January 2027, one conversation. A cheap VPS with an older or shared processor is slower.
+
+| | Memory | Processor |
+|---|---|---|
+| Language model (the small Gemma 4) | 2.5 GB, of which 1.4 GB is the model file | all threads it gets, only while it answers |
+| Page, speech recognition | 0.3 GB | 0.1 s a question |
+| Voice | none: it is made in the visitor's browser | none |
+| The voice made on the server instead (`nusatts serve`) | 0.05 to 0.2 GB | about a tenth of a core while it speaks |
+
+| Threads for the language model | First word | Tokens a second |
+|---|---|---|
+| 1 | 0.5 s | 9 |
+| 2 | 0.3 s | 17 |
+| 4 | 0.2 s | 28 |
+
+With `--no-repack` the model needs 1.5 GB instead of 2.5 and is half as fast. Nothing uses the processor while nobody talks. `-np 1` answers one
+person at a time; others wait.
+
+A browser gives the microphone only to a page with HTTPS, so a server needs a domain and a proxy with a certificate in front of port 8090 (see
+[deployment.md](deployment.md)). Set `TALK_KEY`, and leave port 8080 closed.
+
 ## The small Gemma 4
 
 Others have made Gemma 4 smaller, but none that was found is made for Malay, and the two tried below were bad at it (1 January 2027). So this

@@ -80,11 +80,13 @@ function start() {
 let audio, turn = null;
 let held = false; // stopped for a moment, while someone else may be speaking
 
-function begin(whole) {
+// whole: the melody is that of a text of several sentences as soon as a second one follows; more: added to the variation number
+function begin(whole, more = 0) {
   interrupt();
   audio ??= new AudioContext();
   audio.resume();
   const c = config();
+  c.seed = (c.seed + more) % 1000000;
   held = false;
   turn = {c, blocks: [], sentences: [], made: 0, work: 0, waiting: [], held: 0, sent: 0, at: 0, nodes: [], asked: 0, first: 0, done: false, gaps: 0, peaks: []};
   worker.postMessage({type: 'begin', config: {...c, whole}});
@@ -298,7 +300,7 @@ async function ask(text, spoken) {
   // whoever goes on speaking before a word of the answer was heard is still saying the same thing
   if (spoken && talk.at(-1)?.unheard) { talk.pop(); text = talk.pop().content + ' ' + text; $('log').lastChild.remove(); $('log').lastChild.remove(); }
   talk.push({role: 'user', content: text.trim()}); const q = line('me', text.trim()); $('text').value = ''; store.set('chat', '');
-  begin(false);
+  begin(true, talk.length - 1); // each answer with another melody
   const mine = turn, stop = thinking = new AbortController(), p = line('it', '…');
   const answer = {role: 'assistant', content: ''};
   // a turn that was cut short is remembered as far as it was heard, so that both speak of the same thing

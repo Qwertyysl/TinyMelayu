@@ -44,7 +44,7 @@ struct Config {
     pitch: f32,
     pause: f32,
     seed: u64,
-    /// The page has the whole text already and sends it in one piece.
+    /// Speak the first sentence as the first of several, where more text follows it by the time it is taken.
     whole: bool,
 }
 

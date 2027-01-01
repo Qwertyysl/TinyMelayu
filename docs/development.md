@@ -24,6 +24,20 @@ NUSATTS_MODEL=$PWD/f32.ntts NUSATTS_GOLD=$PWD/gold cargo test --release -p nusat
 | `tools/load_http.py` | load on a running server |
 | `crates/nusatts-server/examples/duplex_load.rs` (Rust) | the same over full duplex |
 
+## Our own readings
+
+`crates/nusatts-phonemizer/data/ms-own.txt` corrects the reference, for Malay lines only. Every other word is read exactly as in the original.
+
+- The reference takes many Malay words for English and reads them in American English: hospital, foto, drama, normal, para, Muhammad, Islam, ustaz.
+  Here they are read as Malay, unless an English word stands next to them (final exam).
+- Some words had the wrong e: teori, tenis, kamera, sepak, restoran, ejen.
+- Short forms of chats: nk, xde, bnyk, mmg.
+
+Checked by letting a speech recogniser write down five sentences before and after, in both voices, same variation number. Before: "Mahemed dan
+Hasin ... dengan Asters Erab", "Pera pelajar". After: as written. It cannot tell a wrong e, and nobody has rated the change by ear.
+
+To add a word: a line with the word, a tab and its phonemes, in the alphabet that `nusatts phonemize` prints.
+
 ## Precision
 
 ```sh

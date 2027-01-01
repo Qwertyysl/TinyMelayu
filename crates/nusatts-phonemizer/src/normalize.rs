@@ -245,7 +245,8 @@ pub fn normalize(text: &str, lang: Lang) -> String {
     let t = sub(ke_number(), &t, |c, _| if g(c, 1) == "1" { "pertama".into() } else { format!("ke{}", number_ms(int(g(c, 1)))) });
     let t = sub(doubled(), &t, |c, _| format!("{0}-{0}", g(c, 1)));
     let t = sub(number(), &t, |c, before| format!(" {} ", num_ms(g(c, 0), before.trim_end())));
-    let short = &lists().short;
+    let l = lists();
+    let short = |k: &str| l.short.get(k).or(l.own_short.get(k).filter(|_| lang == Lang::Ms));
     t.split_whitespace()
         .map(|w| {
             if is_upper(w) && !w.contains('.') {
@@ -253,7 +254,7 @@ pub fn normalize(text: &str, lang: Lang) -> String {
             }
             let k = w.to_lowercase();
             let bare = k.trim_end_matches([',', '.', '!', '?']);
-            match (short.get(k.as_str()), short.get(bare)) {
+            match (short(&k), short(bare)) {
                 (Some(s), _) => s.to_string(),
                 (_, Some(s)) => format!("{s}{}", &k[bare.len()..]),
                 _ => w.to_string(),

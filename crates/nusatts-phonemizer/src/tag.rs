@@ -1,7 +1,7 @@
 //! Which language each word of a line is in.
 use crate::english::{listed, CMUDICT, COMMON, MORE};
 use crate::lists::{has, lists, regex};
-use crate::malay::{PREFIXES, SUFFIXES};
+use crate::malay::{own, PREFIXES, SUFFIXES};
 use crate::Lang;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -10,6 +10,8 @@ pub enum Tag {
     En,
     /// Said letter by letter.
     Abc,
+    /// A Malay word that our own list reads.
+    Own,
     /// An English word with Malay affixes: mengcancel, updatekan.
     Mix,
     /// Shh.
@@ -225,8 +227,16 @@ fn guess(words: &[&str], i: usize, lang: Lang) -> Guess {
 
 /// The language of each word. One that could be either follows its neighbours, then the majority of the line.
 pub fn tag(words: &[&str], lang: Lang) -> Vec<Tag> {
-    let g: Vec<Guess> = (0..words.len()).map(|i| guess(words, i, lang)).collect();
+    let mut g: Vec<Guess> = (0..words.len()).map(|i| guess(words, i, lang)).collect();
+    if lang == Lang::Ms {
+        // next to an English word (final exam) it stays what it was
+        let own: Vec<bool> = words.iter().map(|w| own(w).is_some()).collect();
+        let english = |i: usize| !own[i] && g[i] == Guess::Sure(Tag::En);
+        let ours: Vec<usize> = (0..words.len()).filter(|&i| own[i] && !(i > 0 && english(i - 1)) && !(i + 1 < words.len() && english(i + 1))).collect();
+        ours.into_iter().for_each(|i| g[i] = Guess::Sure(Tag::Own));
+    }
     let sure = |g: &Guess| match g {
+        Guess::Sure(Tag::Own) => Some(Tag::Ms),
         Guess::Sure(t @ (Tag::Ms | Tag::En)) => Some(*t),
         _ => None,
     };
