@@ -24,19 +24,14 @@ NUSATTS_MODEL=$PWD/f32.ntts NUSATTS_GOLD=$PWD/gold cargo test --release -p nusat
 | `tools/load_http.py` | load on a running server |
 | `crates/nusatts-server/examples/duplex_load.rs` (Rust) | the same over full duplex |
 
-## Our own readings
+## Do not correct the readings
 
-`crates/nusatts-phonemizer/data/ms-own.txt` corrects the reference, for Malay lines only. Every other word is read exactly as in the original.
+The reference reads many words of Malay lines in American English: hospital, foto, drama, Muhammad, ustaz. Reading about 120 of them as they are
+spelt was tried on 1 January 2027. A speech recogniser then wrote down more words correctly, but the one Malay listener who was asked found the
+original more natural, so it was taken out. The voice learnt from recordings of people with exactly these symbols next to them: the symbols are names
+for what those people said, not a description of it. Change them only if Malay listeners prefer the result.
 
-- The reference takes many Malay words for English and reads them in American English: hospital, foto, drama, normal, para, Muhammad, Islam, ustaz.
-  Here they are read as Malay, unless an English word stands next to them (final exam).
-- Some words had the wrong e: teori, tenis, kamera, sepak, restoran, ejen.
-- Short forms of chats: nk, xde, bnyk, mmg.
-
-Checked by letting a speech recogniser write down five sentences before and after, in both voices, same variation number. Before: "Mahemed dan
-Hasin ... dengan Asters Erab", "Pera pelajar". After: as written. It cannot tell a wrong e, and nobody has rated the change by ear.
-
-To add a word: a line with the word, a tab and its phonemes, in the alphabet that `nusatts phonemize` prints.
+Only short forms of chats were added (`data/ms-chat.txt`): nk, xde, bnyk, mmg. They change the words, not how a word is read.
 
 ## Precision
 

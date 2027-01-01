@@ -99,15 +99,6 @@ fn e_qualities(w: &str) -> Option<Vec<char>> {
     filled(q, 'ə')
 }
 
-/// Our own reading of a word of a Malay line, with or without a Malay ending (videonya).
-pub fn own(w: &str) -> Option<String> {
-    let l = lists();
-    let w = w.to_lowercase();
-    l.own.get(w.as_str()).map(|r| r.to_string()).or_else(|| ENDINGS.iter().find_map(|(x, r)| Some(format!("{}{r}", l.own.get(w.strip_suffix(x)?)?))))
-}
-
-const ENDINGS: [(&str, &str); 5] = [("nya", "ɲə"), ("lah", "lah"), ("kah", "kah"), ("ku", "ku"), ("mu", "mu")];
-
 /// `name`: a capitalised word no list knows (Rohana, Melaka), whose final open a stays a.
 pub fn word(w: &str, name: bool) -> String {
     let l = lists();
@@ -116,7 +107,7 @@ pub fn word(w: &str, name: bool) -> String {
     if let Some(r) = l.fixed.get(w).or(l.read.get(w)) {
         return r.to_string();
     }
-    for (x, r) in ENDINGS {
+    for (x, r) in [("nya", "ɲə"), ("lah", "lah"), ("kah", "kah"), ("ku", "ku"), ("mu", "mu")] {
         if let Some(s) = w.strip_suffix(x).and_then(|s| l.read.get(s)) {
             return format!("{s}{r}");
         }

@@ -246,7 +246,7 @@ pub fn normalize(text: &str, lang: Lang) -> String {
     let t = sub(doubled(), &t, |c, _| format!("{0}-{0}", g(c, 1)));
     let t = sub(number(), &t, |c, before| format!(" {} ", num_ms(g(c, 0), before.trim_end())));
     let l = lists();
-    let short = |k: &str| l.short.get(k).or(l.own_short.get(k).filter(|_| lang == Lang::Ms));
+    let short = |k: &str| l.short.get(k).or(l.chat.get(k).filter(|_| lang == Lang::Ms));
     t.split_whitespace()
         .map(|w| {
             if is_upper(w) && !w.contains('.') {

@@ -1,0 +1,44 @@
+bgi	bagi
+bile	bila
+blk	balik
+bnyak	banyak
+bnyk	banyak
+brp	berapa
+camne	macam mana
+ckp	cakap
+cmna	macam mana
+cmne	macam mana
+dh	dah
+dlu	dulu
+dri	dari
+hri	hari
+jd	jadi
+jdi	jadi
+klo	kalau
+klu	kalau
+kwn	kawan
+lg	lagi
+lps	lepas
+mkn	makan
+mmg	memang
+nk	nak
+nnt	nanti
+pkai	pakai
+prgi	pergi
+psl	pasal
+sblm	sebelum
+sgt	sangat
+skit	sikit
+slps	selepas
+smpai	sampai
+td	tadi
+tlg	tolong
+tmpt	tempat
+xboleh	tak boleh
+xda	tak ada
+xde	tak ada
+xleh	tak boleh
+xnak	tak nak
+xpe	tak apa
+xsuka	tak suka
+xtau	tak tahu

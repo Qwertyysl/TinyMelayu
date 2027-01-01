@@ -3,8 +3,7 @@
 //! A port of the phonemizer the acoustic model was trained with (Tiny-TTS `g2p_ms.py`, Apache-2.0): numbers, money, time and short forms are
 //! written out ([`normalize`]), each word is given a language ([`tag`]), Malay words are read by rule ([`malay`]) and English ones from a
 //! table ([`english`]). What the model hears must be spelt as in its training data, so the rules follow the reference to the letter;
-//! `tests/reference.rs` checks that on thousands of lines. The one exception is `data/ms-own.txt`: words of Malay lines that the reference reads
-//! in American English (hospital, foto, Islam) or with the wrong e (teori), and short forms of chats.
+//! `tests/reference.rs` checks that on thousands of lines.
 pub mod english;
 mod lists;
 pub mod malay;
@@ -94,7 +93,6 @@ pub fn phonemize(text: &str, lang: Lang) -> String {
                 }
                 None => out.push_str(&english::read(&low)),
             },
-            Tag::Own => out.push_str(&malay::own(&low).unwrap_or_default()),
             Tag::Ms => {
                 let k = low.as_str();
                 let name = word.chars().next().is_some_and(char::is_uppercase) && !l.malay.contains(k) && !l.fixed.contains_key(k) && !l.sure.contains_key(k);
