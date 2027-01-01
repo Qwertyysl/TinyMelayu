@@ -3,7 +3,7 @@ use anyhow::{bail, ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{Cursor, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -25,11 +25,14 @@ struct Header {
     tensors: BTreeMap<String, Entry>,
 }
 
+trait Source: Read + Seek + Send {}
+impl<T: Read + Seek + Send> Source for T {}
+
 /// An open weight file. Tensors are read one at a time, so loading needs little more memory than the weights themselves.
 pub struct Container {
     pub meta: serde_json::Value,
     pub tensors: BTreeMap<String, Entry>,
-    file: Mutex<File>,
+    source: Mutex<Box<dyn Source>>,
     base: u64,
     /// Given: layers loaded from here collect statistics of their inputs in it.
     pub watch: Option<crate::tune::Seen>,
@@ -38,11 +41,21 @@ pub struct Container {
 impl Container {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
-        let mut file = File::open(path).with_context(|| format!("cannot open {}", path.display()))?;
+        let file = File::open(path).with_context(|| format!("cannot open {}", path.display()))?;
         let len = file.metadata()?.len();
+        Self::read(Box::new(file), len).with_context(|| format!("reading {}", path.display()))
+    }
+
+    /// A file that is in memory already, for a place without files such as a web page.
+    pub fn from_bytes(b: Vec<u8>) -> Result<Self> {
+        let len = b.len() as u64;
+        Self::read(Box::new(Cursor::new(b)), len)
+    }
+
+    fn read(mut file: Box<dyn Source>, len: u64) -> Result<Self> {
         let mut h = [0u8; 16];
         file.read_exact(&mut h).context("not an .ntts file: too short")?;
-        ensure!(&h[..4] == b"NTTS", "not an .ntts file: {}", path.display());
+        ensure!(&h[..4] == b"NTTS", "not an .ntts file");
         let version = u32::from_le_bytes(h[4..8].try_into()?);
         ensure!(version == VERSION, "unsupported .ntts version {version}");
         let n = u64::from_le_bytes(h[8..16].try_into()?);
@@ -55,7 +68,7 @@ impl Container {
             let end = e.offset.checked_add(e.size).and_then(|x| x.checked_add(base));
             ensure!(end.is_some_and(|x| x <= len), "tensor {k} lies outside the file (truncated download?)");
         }
-        Ok(Self { meta: header.meta, tensors: header.tensors, file: Mutex::new(file), base, watch: None })
+        Ok(Self { meta: header.meta, tensors: header.tensors, source: Mutex::new(file), base, watch: None })
     }
 
     pub fn entry(&self, name: &str) -> Result<&Entry> {
@@ -65,7 +78,7 @@ impl Container {
     pub fn bytes(&self, name: &str) -> Result<Vec<u8>> {
         let e = self.entry(name)?;
         let mut out = vec![0u8; e.size as usize];
-        let mut f = self.file.lock().unwrap_or_else(|p| p.into_inner());
+        let mut f = self.source.lock().unwrap_or_else(|p| p.into_inner());
         f.seek(SeekFrom::Start(self.base + e.offset))?;
         f.read_exact(&mut out)?;
         Ok(out)
@@ -189,6 +202,8 @@ mod tests {
         assert_eq!(c.vec("b", &[1]).unwrap(), [0.5]);
         assert!(c.vec("a", &[4]).is_err());
         let b = std::fs::read(&p).unwrap();
+        assert_eq!(Container::from_bytes(b.clone()).unwrap().vec("b", &[1]).unwrap(), [0.5]);
+        assert!(Container::from_bytes(b[..b.len() - 1].to_vec()).is_err());
         std::fs::write(&p, &b[..b.len() - 1]).unwrap();
         assert!(Container::open(&p).is_err());
         std::fs::remove_file(p).unwrap();

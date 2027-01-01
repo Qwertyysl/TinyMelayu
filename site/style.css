@@ -1,0 +1,50 @@
+@font-face { font-family: Onest; src: url(onest.woff2) format('woff2'); font-weight: 100 900; font-display: swap }
+:root { color-scheme: light dark; --red: light-dark(#c4162a, #8f0f1f); --bg: light-dark(#fff, #1b0d0f); --ink: light-dark(#26090d, #fbeeee); --soft: light-dark(#fdeaec, #30171a); --line: light-dark(#b98a90, #86565c); --sun: #ffd23f }
+:root[data-theme=light] { color-scheme: light } :root[data-theme=dark] { color-scheme: dark }
+* { box-sizing: border-box; min-width: 0 }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 Onest, system-ui, sans-serif; overflow-x: clip }
+.in { max-width: 1120px; margin: auto; padding-inline: max(16px, 4vw) }
+[hidden] { display: none !important }
+
+#stage { background: var(--red); color: #fff; padding-block: 18px 22px }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; font-size: 14px }
+header b { font-weight: 800 }
+h1 { font-size: clamp(30px, 5vw, 48px); line-height: 1.05; font-weight: 800; letter-spacing: -.02em; margin: 20px 0 12px; text-wrap: balance }
+#said { min-height: 4.2em; max-height: 8.4em; overflow-y: auto; margin: 0; font-size: clamp(17px, 2.2vw, 21px); line-height: 1.4; max-width: 46em }
+#said span { opacity: .72 } #said .heard { opacity: 1; font-weight: 600 }
+#wave { display: block; width: 100%; height: clamp(90px, 16vw, 150px); margin-block: 8px }
+#state { margin: 0; font-size: 15px; min-height: 1.55em; font-variant-numeric: tabular-nums }
+progress { display: block; width: 100%; height: 6px; margin-top: 8px; appearance: none; border: 0; background: #0003; accent-color: var(--sun) }
+progress::-webkit-progress-bar { background: #0003 } progress::-webkit-progress-value { background: var(--sun) } progress::-moz-progress-bar { background: var(--sun) }
+
+#bench { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 28px 48px; padding-block: 28px }
+@media (max-width: 760px) { #bench { grid-template-columns: minmax(0, 1fr) } }
+label, legend { font-weight: 600; font-size: 15px }
+textarea, select, input[type=number], button { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; min-height: 44px; padding: 8px 14px }
+textarea { display: block; width: 100%; margin-block: 6px 10px; font-size: 18px; resize: vertical }
+button { cursor: pointer; font-weight: 600 } button:hover:enabled { background: var(--soft) } button:disabled { opacity: .5; cursor: default }
+.main { background: var(--sun); border-color: var(--sun); color: #26090d; padding-inline: 28px } .main:hover:enabled { background: #ffdf74 }
+:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px } #compose :focus-visible, form :focus-visible { outline-color: var(--ink) }
+.chips, #act, #modes, .row { display: flex; flex-wrap: wrap; gap: 8px }
+.chips button { font-size: 14px; font-weight: 500; background: var(--soft); border-color: transparent; padding: 6px 12px }
+#act { margin-block: 16px 8px } #act select { flex: 0 1 170px }
+#modes { margin-bottom: 16px } #modes [aria-pressed=true] { background: var(--ink); color: var(--bg); border-color: var(--ink) }
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 400 } input[type=checkbox] { width: 20px; height: 20px; flex: none; accent-color: var(--red) }
+#log { max-height: 320px; overflow-y: auto; margin-bottom: 14px; display: grid; gap: 8px }
+#log p { margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--soft); max-width: 88%; justify-self: start; white-space: pre-wrap; overflow-wrap: anywhere }
+#log .me { background: var(--ink); color: var(--bg); justify-self: end }
+
+form { display: grid; gap: 16px; align-content: start }
+fieldset { border: 0; padding: 0; margin: 0 } legend { padding: 0; margin-bottom: 6px }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border: 1px solid var(--line); border-radius: 8px; overflow: hidden }
+.seg label { position: relative; cursor: pointer } .seg input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer }
+.seg span { display: grid; place-items: center; min-height: 42px; padding: 4px 8px; text-align: center; line-height: 1.2 } .seg :checked + span { background: var(--red); color: #fff } .seg :focus-visible + span { outline: 3px solid var(--ink); outline-offset: -4px }
+form > label > select, form input[type=range] { display: block; width: 100%; margin-top: 6px } input[type=range] { height: 28px; accent-color: var(--red) }
+output { float: right; font-weight: 400; font-variant-numeric: tabular-nums } .row { margin-top: 6px } .row input { flex: 1 1 90px; width: 90px }
+
+h2 { font-size: 24px; line-height: 1.15; margin: 0 0 6px } #past, #notes { padding-block: 24px } #past p, #notes p { margin: 0 0 10px; max-width: 68ch }
+#takes { list-style: none; margin: 16px 0 0; padding: 0 }
+#takes li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 320px) auto; gap: 8px 20px; align-items: center; padding-block: 14px; border-top: 1px solid var(--line) }
+#takes p { margin: 0; overflow-wrap: anywhere } #takes small { font-size: 14px; opacity: .8 } #takes audio { width: 100%; height: 44px }
+@media (max-width: 760px) { #takes li { grid-template-columns: minmax(0, 1fr) } #takes button { justify-self: start } }
+#notes { border-top: 1px solid var(--line); margin-top: 12px; font-size: 15px; padding-bottom: 48px }

@@ -29,6 +29,17 @@ The program itself is 7.6 MB, with no Python, PyTorch, ONNX Runtime or C++ behin
 programs do; a static build needs nothing at all ([docs/deployment.md](docs/deployment.md)). How this was measured, and the other figures:
 [docs/benchmarks.md](docs/benchmarks.md). Recordings to listen to: [samples/](samples/).
 
+## A page to try it on
+
+[site/](site/) is a web page (in Malay) where you type and hear the voice at once. The engine runs in the browser as WebAssembly, so there is no
+server and the text stays on the device. `.github/workflows/site.yml` puts it on GitHub Pages; how to turn that on is in
+[docs/web.md](docs/web.md). On your own machine:
+
+```sh
+rustup target add wasm32-unknown-unknown
+scripts/build-site.sh && python3 -m http.server -d target/site 8000      # http://localhost:8000
+```
+
 ## The newest voice model
 
 `scripts/get-model.sh` takes the newest published revision of the voice model, checks it, converts it and lets it speak before it replaces the
@@ -51,6 +62,6 @@ The engine itself never uses the network. The model in this repository is from 1
 ## Documents
 
 [Research: which model and why](docs/research.md) · [Architecture](docs/architecture.md) · [Compression](docs/compression.md) ·
-[Benchmarks](docs/benchmarks.md) · [HTTP API](docs/api.md) · [Installation on a server](docs/deployment.md) · [Development](docs/development.md)
+[Benchmarks](docs/benchmarks.md) · [HTTP API](docs/api.md) · [Web page](docs/web.md) · [Installation on a server](docs/deployment.md) · [Development](docs/development.md)
 
 Licence: Apache-2.0. Origins of the weights and word tables, with two points to check before a commercial release: [NOTICE](NOTICE).

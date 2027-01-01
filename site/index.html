@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Uji suara NUSATTS</title>
+<meta name="claude:search" content="A Malay text to speech test bench. Type Malay, Malaysian English or a mix and hear it spoken by a voice engine that runs in the browser. Choose the voice, style, speed and pitch, interrupt at any time, compare earlier recordings. Red stage with a live waveform above a text box. Also: TTS playground, suara Melayu, voice demo.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<section id="stage">
+  <div class="in">
+    <header><b>NUSATTS</b><span id="model"></span></header>
+    <h1>Taip, dan dengar ia bercakap</h1>
+    <p id="said" aria-live="polite"><span>Ayat yang sedang disebut akan muncul di sini.</span></p>
+    <canvas id="wave" aria-hidden="true"></canvas>
+    <p id="state" role="status">Memuatkan halaman…</p>
+    <progress id="load" max="1" value="0" aria-label="Muat turun"></progress>
+  </div>
+</section>
+
+<section class="in" id="bench">
+  <div id="compose">
+    <div id="modes" role="group" aria-label="Mod" hidden>
+      <button id="mode-read" aria-pressed="true">Baca teks saya</button>
+      <button id="mode-chat" aria-pressed="false">Berbual dengan Claude</button>
+    </div>
+    <div id="log" aria-live="polite" hidden></div>
+    <label for="text" id="text-label">Teks untuk dibaca</label>
+    <textarea id="text" rows="5">Selamat pagi! Terima kasih kerana menelefon. Saya boleh bantu semak tempahan, tukar tarikh, atau jawab soalan pasal harga. Kalau you prefer English, that's fine too.</textarea>
+    <div id="examples" class="chips" role="group" aria-label="Contoh ayat"></div>
+    <div id="act">
+      <button id="speak" class="main" disabled>Cakap</button>
+      <button id="stop" disabled>Sampuk</button>
+      <button id="listen" disabled hidden>Guna suara saya</button>
+      <select id="sound" aria-label="Sisip bunyi"><option value="">Sisip bunyi…</option></select>
+    </div>
+    <label class="check"><input type="checkbox" id="slow"> Hantar sepatah demi sepatah, seperti AI sedang menulis</label>
+  </div>
+
+  <form id="set" autocomplete="off">
+    <fieldset><legend>Suara</legend><div id="voice" class="seg"></div></fieldset>
+    <fieldset><legend>Bahasa utama</legend><div id="language" class="seg">
+      <label><input type="radio" name="language" value="ms" checked><span>Melayu</span></label>
+      <label><input type="radio" name="language" value="en-my"><span>English Malaysia</span></label>
+    </div></fieldset>
+    <label for="style">Gaya<select id="style"></select></label>
+    <label for="speed">Kelajuan <output id="speed-out"></output><input type="range" id="speed" min="0.5" max="2" step="0.05" value="1"></label>
+    <label for="pitch">Nada <output id="pitch-out"></output><input type="range" id="pitch" min="-6" max="6" step="0.5" value="0"></label>
+    <label for="pause">Jeda antara ayat <output id="pause-out"></output><input type="range" id="pause" min="0" max="10" step="0.5" value="1"></label>
+    <label for="seed">Nombor variasi<span class="row"><input type="number" id="seed" min="0" max="999999" step="1" value="7"><button type="button" id="dice">Lain</button></span></label>
+    <button type="button" id="reset">Tetapan asal</button>
+  </form>
+</section>
+
+<section class="in" id="past" hidden>
+  <h2>Rakaman tadi</h2>
+  <p>Main semula dan bandingkan. Rakaman hilang apabila halaman ditutup.</p>
+  <ol id="takes"></ol>
+</section>
+
+<section class="in" id="notes">
+  <h2>Baik untuk diketahui</h2>
+  <p>Semua suara dijana mesin, bukan rakaman manusia. Beritahu pendengar jika anda menggunakannya.</p>
+  <p>Enjin berjalan dalam pelayar ini. Teks yang dibacanya tidak dihantar ke mana-mana. “Guna suara saya” menggunakan pengecaman suara pelayar; dalam Chrome, rakaman itu diproses oleh Google.<span id="chat-note" hidden> Dalam mod berbual, mesej anda dihantar kepada Claude dan menggunakan had akaun Claude anda.</span></p>
+  <p id="about"></p>
+</section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

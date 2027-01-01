@@ -80,7 +80,7 @@ macro_rules! dispatch {
 
 /// `M` frames times one panel. `x` holds `M * inputs` numbers, `panel` `inputs * NR`, and `M * NR` are written to `out`.
 #[inline(always)]
-#[cfg_attr(target_arch = "aarch64", allow(dead_code))]
+#[cfg_attr(any(target_arch = "aarch64", target_arch = "wasm32"), allow(dead_code))]
 fn block<const M: usize>(x: &[f32], inputs: usize, panel: &[f32], out: &mut [[f32; NR]]) {
     let mut acc = [[0f32; NR]; M];
     let rows: [&[f32]; M] = std::array::from_fn(|m| &x[m * inputs..][..inputs]);
@@ -184,6 +184,49 @@ mod arm {
     }
 }
 
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+mod wasm {
+    use super::NR;
+    use std::arch::wasm32::*;
+
+    #[cfg(target_feature = "relaxed-simd")]
+    #[inline(always)]
+    fn madd(a: v128, b: v128, c: v128) -> v128 {
+        f32x4_relaxed_madd(a, b, c)
+    }
+    #[cfg(not(target_feature = "relaxed-simd"))]
+    #[inline(always)]
+    fn madd(a: v128, b: v128, c: v128) -> v128 {
+        f32x4_add(f32x4_mul(a, b), c)
+    }
+
+    /// The panel is taken in two halves, so that sums and weights fit into the 16 registers of an x86 CPU.
+    pub fn block128<const M: usize>(x: &[f32], inputs: usize, panel: &[f32], out: &mut [[f32; NR]]) {
+        assert!(x.len() >= M * inputs && panel.len() >= inputs * NR && out.len() >= M);
+        let (x, w) = (x.as_ptr(), panel.as_ptr());
+        for half in [0, 8] {
+            let mut acc = [[f32x4_splat(0.0); 2]; M];
+            for k in 0..inputs {
+                // SAFETY: k < inputs, m < M and half + 8 <= NR, within the lengths checked above; the same holds for the writes below.
+                let v = unsafe { [v128_load(w.add(k * NR + half).cast()), v128_load(w.add(k * NR + half + 4).cast())] };
+                let mut m = 0;
+                while m < M {
+                    let b = unsafe { v128_load32_splat(x.add(m * inputs + k).cast()) };
+                    acc[m][0] = madd(v[0], b, acc[m][0]);
+                    acc[m][1] = madd(v[1], b, acc[m][1]);
+                    m += 1;
+                }
+            }
+            for (o, a) in out.iter_mut().zip(&acc) {
+                unsafe {
+                    v128_store(o.as_mut_ptr().add(half).cast(), a[0]);
+                    v128_store(o.as_mut_ptr().add(half + 4).cast(), a[1]);
+                }
+            }
+        }
+    }
+}
+
 /// Calls `$f` with the const number of frames that equals `$m`.
 macro_rules! with_frames {
     (all $m:expr, [$($n:literal)*], $f:tt, $x:expr, $i:expr, $p:expr, $o:expr) => {
@@ -214,7 +257,9 @@ pub fn panel_mul(x: &[f32], inputs: usize, panel: &[f32], y: &mut [f32], outputs
             // SAFETY: NEON is part of ARM64.
             #[cfg(target_arch = "aarch64")]
             Isa::Plain => unsafe { with_frames!(m, [1 2 3 4 5 6], arm::block_neon, x, inputs, panel, &mut out) },
-            #[cfg(not(target_arch = "aarch64"))]
+            #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+            Isa::Plain => with_frames!(m, [1 2 3 4 5 6], wasm::block128, x, inputs, panel, &mut out),
+            #[cfg(not(any(target_arch = "aarch64", all(target_arch = "wasm32", target_feature = "simd128"))))]
             Isa::Plain => with_frames!(m, [1 2 3 4 5 6], block, x, inputs, panel, &mut out),
         }
         for (y, o) in y.chunks_exact_mut(outputs).zip(&out) {

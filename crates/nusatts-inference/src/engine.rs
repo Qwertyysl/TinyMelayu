@@ -119,6 +119,15 @@ pub struct Turn {
     gain: Gain,
     /// Samples of silence before the next sentence.
     gap: usize,
+    /// More sentences are known to follow the first.
+    more: bool,
+}
+
+impl Turn {
+    /// A turn of several sentences that are all known already: spoken one by one, they sound as the whole text would.
+    pub fn of_many() -> Self {
+        Self { more: true, ..Self::default() }
+    }
 }
 
 /// A request that was checked and turned into symbols, ready to be spoken.
@@ -270,8 +279,8 @@ impl Spoken<'_> {
 
     fn run(&self, first: f32, block: f32, turn: &mut Turn, s: &mut Scratch, sink: &mut dyn FnMut(&mut Vec<f32>) -> bool) -> bool {
         let (e, v, r) = (self.engine, self.voice, &self.request);
-        // the first sentence of a turn counts as alone: nobody knows yet whether more will follow
-        let alone = self.parts.len() < 2 && turn.said == 0;
+        // the first sentence of a turn counts as alone, unless it is known that more will follow
+        let alone = self.parts.len() < 2 && turn.said == 0 && !turn.more;
         // a sentence alone is sampled close to the mean; sentences of a longer text are sampled freely, and told apart by the Teller
         let (steps, temperature, draws) = if alone { (4, 0.667, 1) } else { (8, 1.0, 4) };
         let guide = self.style.guide * if alone { 1.0 } else { self.style.long_guide };

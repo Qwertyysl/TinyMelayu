@@ -1,0 +1,3 @@
+# every browser since 2023 has these 128-bit instructions
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "target-feature=+simd128"]
