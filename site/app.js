@@ -78,12 +78,14 @@ function start() {
 
 // ---- a turn: what is being spoken now ----
 let audio, turn = null;
+let held = false; // stopped for a moment, while someone else may be speaking
 
 function begin(whole) {
   interrupt();
   audio ??= new AudioContext();
   audio.resume();
   const c = config();
+  held = false;
   turn = {c, blocks: [], sentences: [], made: 0, work: 0, waiting: [], held: 0, sent: 0, at: 0, nodes: [], asked: 0, first: 0, done: false, gaps: 0, peaks: []};
   worker.postMessage({type: 'begin', config: {...c, whole}});
   $('said').replaceChildren();
@@ -129,7 +131,7 @@ function pump() {
     b.copyToChannel(w, 0);
     n.buffer = b; n.connect(audio.destination);
     if (t.at < audio.currentTime + 0.01) {
-      if (t.sent) t.gaps++; else { t.first = performance.now() - t.asked; state(`Bunyi pertama ${Math.round(t.first)} ms ${t.slow ? 'selepas perkataan pertama dihantar' : 'selepas teks dihantar'}`); }
+      if (t.sent) t.gaps++; else { t.first = performance.now() - t.asked; if (!held) state(`Bunyi pertama ${Math.round(t.first)} ms ${t.slow ? 'selepas perkataan pertama dihantar' : 'selepas teks dihantar'}`); }
       t.at = audio.currentTime + 0.04;
     }
     n.start(t.at);
@@ -155,6 +157,10 @@ function finish() {
   state(`Selesai: ${number(t.made)} s suara dibuat dalam ${number(t.work)} s. Bunyi pertama ${Math.round(t.first)} ms.${gaps}`);
   buttons(); t.over?.();
 }
+
+// the clock of the sound stands still, so what was heard so far stays exact
+function hold() { if (turn && !held) { held = true; audio.suspend(); } }
+function go() { if (held) { held = false; audio.resume(); } }
 
 function interrupt() {
   const t = turn;
@@ -267,6 +273,7 @@ function buttons() {
   const busy = !!turn || !!thinking;
   $('speak').disabled = !info; $('listen').disabled = !info; $('stop').disabled = !busy;
   $('speak').textContent = chat ? 'Hantar' : 'Cakap';
+  if (site?.llm?.ear) { $('listen').textContent = mic ? 'Tutup mikrofon' : 'Mula berbual'; $('listen').setAttribute('aria-pressed', !!mic); }
 }
 function halt() { clearInterval(writing); writing = 0; thinking?.abort(); thinking = null; interrupt(); ear?.abort(); }
 
@@ -285,21 +292,23 @@ function read(text) {
 
 function line(who, text) { const p = document.createElement('p'); p.className = who; p.textContent = text; $('log').append(p); $('log').hidden = false; $('log').scrollTop = 1e9; return p; }
 
-async function ask(text) {
+async function ask(text, spoken) {
   if (!text.trim()) return state('Tulis atau cakap sesuatu dahulu.');
   halt();
+  // whoever goes on speaking before a word of the answer was heard is still saying the same thing
+  if (spoken && talk.at(-1)?.unheard) { talk.pop(); text = talk.pop().content + ' ' + text; $('log').lastChild.remove(); $('log').lastChild.remove(); }
   talk.push({role: 'user', content: text.trim()}); const q = line('me', text.trim()); $('text').value = ''; store.set('chat', '');
   begin(false);
   const mine = turn, stop = thinking = new AbortController(), p = line('it', '…');
   const answer = {role: 'assistant', content: ''};
   // a turn that was cut short is remembered as far as it was heard, so that both speak of the same thing
-  mine.cut = h => { answer.content = h || '(disampuk sebelum sempat bercakap)'; if (!talk.includes(answer)) talk.push(answer); p.textContent = h ? h + ' …' : '(disampuk)'; };
+  mine.cut = h => { answer.content = h || '(disampuk sebelum sempat bercakap)'; answer.unheard = !h; if (!talk.includes(answer)) talk.push(answer); p.textContent = h ? h + ' …' : '(disampuk)'; };
   state(who + ' sedang berfikir…'); buttons();
   let given = 0;
   const more = t => { if (turn === mine && t.length > given) { feed(t.slice(given)); given = t.length; } p.textContent = t; $('log').scrollTop = 1e9; };
   try {
     const all = talk.slice(-16); while (all[0].role !== 'user') all.shift();
-    const input = remote ? [{role: 'system', content: ME}, ...all] : all.map((m, i) => i ? m : {...m, content: ME + '\n\nPengguna: ' + m.content});
+    const input = remote ? [{role: 'system', content: ME}, ...all.map(({role, content}) => ({role, content}))] : all.map(({role, content}, i) => ({role, content: i ? content : ME + '\n\nPengguna: ' + content}));
     const r = await sample(input, {signal: stop.signal, cache: false, onText: ({text, delta}) => { if (delta) more(text); }});
     if (turn !== mine) return;
     more(r.text); answer.content = r.text; talk.push(answer); flush();
@@ -334,13 +343,105 @@ function besides() {
   document.querySelectorAll('.who').forEach(e => { e.textContent = who; });
   $('chat-note').textContent = ` Dalam mod berbual, mesej anda dihantar kepada ${who}, model bahasa kecil yang berjalan di pelayan halaman ini, bukan dalam pelayar anda. Ia kerap tersilap fakta; jangan bergantung pada jawapannya.`;
   $('modes').hidden = $('chat-note').hidden = false;
-  mode(true);
+  if (site.llm.ear) {
+    $('listen').hidden = false; $('listen').className = 'main'; $('speak').className = '';
+    $('ear-note').textContent = ' Selepas anda menekan “Mula berbual”, bunyi daripada mikrofon dihantar kepada pelayan halaman ini untuk ditukar kepada teks, sehingga anda menutupnya. Ia tidak disimpan. Fon kepala membantu supaya suara ini tidak menyampuk dirinya sendiri.';
+  }
+  mode(true); if (site.llm.ear) state('Tekan Mula berbual dan cakap, atau taip.');
 }
 const say = t => chat ? ask(t) : read(t);
 
+// ---- talking: the microphone stays open and whoever speaks interrupts the voice ----
+// Runs in the sound thread: from the microphone's own rate to 16 kHz, 16 bits, 64 ms at a time.
+const TAP = `registerProcessor('tap', class extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.step = sampleRate / 16000; this.reach = Math.ceil(12 * this.step); this.at = this.reach;
+    this.have = new Float32Array(2 * this.reach); this.at = this.reach; this.out = new Int16Array(1024); this.n = 0;
+  }
+  process([[x]]) {
+    if (!x) return true;
+    const {step, reach} = this, h = new Float32Array(this.have.length + x.length);
+    h.set(this.have); h.set(x, this.have.length);
+    while (this.at + reach < h.length) {
+      let y = 0, all = 0;
+      for (let i = Math.ceil(this.at - reach); i <= this.at + reach; i++) {
+        const d = (i - this.at) / step, a = Math.PI * d * 0.92, k = (Math.abs(a) < 1e-6 ? 1 : Math.sin(a) / a) * (0.5 + 0.5 * Math.cos(Math.PI * d / 12.01));
+        y += k * (h[i] || 0); all += k;
+      }
+      this.out[this.n++] = Math.max(-1, Math.min(1, y / all)) * 32767;
+      if (this.n === this.out.length) { this.port.postMessage(this.out.slice().buffer); this.n = 0; }
+      this.at += step;
+    }
+    const drop = Math.max(0, Math.floor(this.at) - reach - 1);
+    this.have = h.slice(drop); this.at -= drop;
+    return true;
+  }
+});`;
+let mic = null; // {stream, ws, nodes}
+const words = t => t.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+// is this the voice itself, come back through the microphone? Three words or more, most of them in the order just spoken.
+function echo(text, t) {
+  const a = words(text), b = words(t.sentences.map(s => s.text).join(' '));
+  if (a.length < 3) return false;
+  let best = new Array(b.length + 1).fill(0); // the longest run of words common to both, gaps allowed
+  for (const w of a) { const row = [0]; for (let j = 0; j < b.length; j++) row.push(b[j] === w ? best[j] + 1 : Math.max(best[j + 1], row[j])); best = row; }
+  return best[b.length] >= 0.7 * a.length;
+}
+
+async function talking() {
+  if (mic) return hush('Mikrofon ditutup.');
+  if (!navigator.mediaDevices?.getUserMedia) return state('Pelayar ini tidak memberi halaman ini mikrofon.');
+  const m = mic = {echoes: 0};
+  mode(true); halt(); audio ??= new AudioContext(); audio.resume(); buttons();
+  try {
+    state('Membuka mikrofon…');
+    m.stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}});
+    if (mic !== m) return m.stream.getTracks().forEach(t => t.stop());
+    // a clock of its own, since that of the voice is stopped when the voice is interrupted
+    m.clock = new AudioContext(); m.clock.resume();
+    const tap = URL.createObjectURL(new Blob([TAP], {type: 'text/javascript'}));
+    await m.clock.audioWorklet.addModule(tap); URL.revokeObjectURL(tap);
+    if (mic !== m) return;
+    const from = m.clock.createMediaStreamSource(m.stream), node = new AudioWorkletNode(m.clock, 'tap', {numberOfOutputs: 0});
+    const ws = m.ws = new WebSocket(new URL('ear', location.href).href.replace(/^http/, 'ws'));
+    node.port.onmessage = e => { if (m.ready && ws.readyState === 1 && ws.bufferedAmount < 64000) ws.send(e.data); };
+    from.connect(node); m.nodes = [from, node];
+    m.stream.getTracks()[0].onended = () => { if (mic === m) hush('Mikrofon terputus.'); };
+    ws.onopen = () => ws.send(JSON.stringify({key: $('key').value}));
+    ws.onmessage = e => { if (mic === m) noticed(m, JSON.parse(e.data)); };
+    ws.onclose = () => { if (mic === m) hush('Sambungan mikrofon terputus. Mungkin masa sesi sudah tamat.'); };
+  } catch (e) {
+    if (mic === m) hush({NotAllowedError: 'Mikrofon tidak dibenarkan. Benarkan dalam tetapan pelayar, atau taip sahaja.', NotFoundError: 'Tiada mikrofon dijumpai.'}[e.name] || 'Mikrofon tidak dapat digunakan: ' + e.message);
+  }
+}
+function hush(why) {
+  const m = mic; mic = null;
+  m?.ws?.close(); m?.stream?.getTracks().forEach(t => { t.onended = null; t.stop(); }); m?.clock?.close();
+  go(); state(why); buttons();
+}
+function noticed(m, {ready, speech, heard: text, error}) {
+  if (error) return hush({key: 'Kata laluan salah. Semak dan cuba lagi.', replaced: 'Mikrofon lain sedang digunakan.'}[error] || 'Pengecaman suara gagal.');
+  if (ready) { m.ready = true; return state('Saya dengar. Cakaplah bila-bila masa, termasuk semasa saya bercakap.'); }
+  if (speech !== undefined) {
+    m.speaking = speech;
+    if (!speech) return;
+    // the voice stops at once, unless it has been hearing itself: then only words that are not its own stop it
+    if (m.echoes < 2 || !turn?.sent) hold();
+    if (!turn || held) state('Mendengar…');
+    return;
+  }
+  const own = turn && text && echo(text, turn);
+  if (own && ++m.echoes === 2) state('Saya terdengar suara sendiri. Fon kepala akan membantu.');
+  if (!text || own || (turn && /^(h+m+|m+|u+h+|e+h+|a+h+)\W*$/i.test(text))) { const was = held; go(); if (!turn) state('Saya dengar. Cakaplah…'); else if (was) state('Menyambung…'); return; }
+  ask(text, true);
+  if (m.speaking) hold(); // not finished yet
+}
+
 function mode(on) {
   if (on === chat) return;
-  halt(); chat = on;
+  halt(); if (!on && mic) hush('');
+  chat = on;
   $('mode-chat').setAttribute('aria-pressed', on); $('mode-read').setAttribute('aria-pressed', !on);
   $('text-label').textContent = on ? 'Mesej anda' : 'Teks untuk dibaca';
   store.set(on ? 'text' : 'chat', $('text').value); $('text').value = store.get(on ? 'chat' : 'text') || '';
@@ -367,8 +468,8 @@ function listen() {
 
 // ---- wiring ----
 $('speak').onclick = () => say($('text').value);
-$('stop').onclick = halt;
-$('listen').onclick = listen; $('listen').hidden = !Ear;
+$('stop').onclick = () => { halt(); if (talk.length) talk.at(-1).unheard = false; };
+$('listen').onclick = () => site?.llm?.ear ? talking() : listen(); $('listen').hidden = !Ear;
 $('text').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && !$('speak').disabled && (chat ? !e.shiftKey : e.ctrlKey || e.metaKey)) { e.preventDefault(); say($('text').value); } };
 $('text').oninput = () => store.set(chat ? 'chat' : 'text', $('text').value);
 $('mode-read').onclick = () => mode(false); $('mode-chat').onclick = () => mode(true);

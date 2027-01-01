@@ -2,6 +2,7 @@
 /models/*
 !/models/README.md
 !/models/nusatts.ntts
+!/models/gemma-ms-en.keep
 __pycache__/
 *.pt
 *.onnx

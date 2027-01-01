@@ -13,9 +13,9 @@ on:
       model:
         description: Language model
         type: choice
-        options: [Gemma 4 E2B, SEA-LION v5 E2B]
+        options: [Gemma 4 E2B kecil, Gemma 4 E2B, SEA-LION v5 E2B]
   push:
-    paths: [.github/workflows/talk.yml, scripts/talk.mjs, scripts/check-talk.mjs]
+    paths: [.github/workflows/talk.yml, scripts/talk.mjs, scripts/ear.mjs, scripts/check-talk.mjs, scripts/trim-gemma.py, models/gemma-ms-en.keep]
 
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 85
     env:
       TALK_KEY: ${{ secrets.TALK_KEY }}
-      LLM_NAME: ${{ inputs.model || 'Gemma 4 E2B' }}
+      LLM_NAME: ${{ inputs.model || 'Gemma 4 E2B kecil' }}
     steps:
       - name: Is there a password?
         run: |
@@ -41,7 +41,14 @@ jobs:
             exit 1
           fi
       - uses: actions/checkout@v7
+      - name: Is the language model still here from last time?
+        id: kept
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/llm
+          key: llm-${{ env.LLM_NAME }}-${{ hashFiles('scripts/trim-gemma.py', 'models/gemma-ms-en.keep', '.github/workflows/talk.yml') }}
       - name: Fetch the language model
+        if: steps.kept.outputs.cache-hit != 'true'
         run: |
           case "$LLM_NAME" in
             Gemma*) url=google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/675cff42a74c774d6cb76f76d8eacb49b48c9b93/gemma-4-E2B_q4_0-it.gguf
@@ -52,11 +59,28 @@ jobs:
           mkdir -p "$RUNNER_TEMP/llm"
           curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/llm/model.gguf" "https://huggingface.co/$url"
           echo "$sum  $RUNNER_TEMP/llm/model.gguf" | sha256sum -c
+          if [ "$LLM_NAME" = "Gemma 4 E2B kecil" ]; then # 3.3 GB becomes 1.5: only the words of Malay and English stay
+            python3 -I scripts/trim-gemma.py "$RUNNER_TEMP/llm/model.gguf" models/gemma-ms-en.keep "$RUNNER_TEMP/llm/small.gguf"
+            mv "$RUNNER_TEMP/llm/small.gguf" "$RUNNER_TEMP/llm/model.gguf"
+          fi
       - name: Start the language model
         run: |
           docker run -d --name llm --network host -v "$RUNNER_TEMP/llm:/llm:ro" \
             ghcr.io/ggml-org/llama.cpp@sha256:32ba20005892c83df1b9f609a27b5ccf58aa45e2f7539694a95c7dc971548461 \
             -m /llm/model.gguf -c 4096 -np 1 -t "$(nproc)" --host 127.0.0.1 --port 8080 --jinja
+      - name: Fetch the speech recognition
+        run: |
+          mkdir -p "$RUNNER_TEMP/ear" && cd "$RUNNER_TEMP/ear"
+          at=https://huggingface.co/Scicom-intl/Tiny-Malaysian-STT-Transducer/resolve/a6d179f82f3f0e923c2d412ec59f91d0e365f5c1
+          for f in encoder.int8.onnx decoder.int8.onnx joiner.int8.onnx tokens.txt; do curl -fsSLO --retry 5 --retry-all-errors "$at/$f"; done
+          curl -fsSLO --retry 5 --retry-all-errors https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx
+          sha256sum -c <<'SUMS'
+          495f97463267a8164428abec31d3a1586309224af189cf524a6c7fcfd981900f  encoder.int8.onnx
+          12fbd8698eb67826e445d6af595736a8d3c280a2db2941895a6d8302bfb1ec69  decoder.int8.onnx
+          66c5fd7b7be781e3d9bcff50723de50b871afca3781d3a0de9776ad44d1a8ecd  joiner.int8.onnx
+          7c10c5a4cb291dd6ebd65160973bcafd78daa69abc23ab0736c4fdaac20f4ee0  tokens.txt
+          9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6  silero_vad.onnx
+          SUMS
       - name: Build the page with the newest voice model
         run: |
           rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown && rustup default stable
@@ -65,9 +89,9 @@ jobs:
           scripts/build-site.sh
       - name: Start the page
         run: |
-          npm install --no-save --no-audit --no-fund --ignore-scripts ws@8.23.4
+          npm install --no-save --no-audit --no-fund --ignore-scripts ws@8.23.4 sherpa-onnx-node@2.0.4
           timeout 180 sh -c 'until curl -sf http://127.0.0.1:8080/health; do sleep 1; done' || { docker logs --tail 50 llm; exit 1; }
-          nohup node scripts/talk.mjs >"$RUNNER_TEMP/talk.log" 2>&1 &
+          EAR="$RUNNER_TEMP/ear" nohup node scripts/talk.mjs >"$RUNNER_TEMP/talk.log" 2>&1 &
           timeout 20 sh -c 'until curl -sf -o /dev/null http://127.0.0.1:8090/; do sleep 1; done' || { cat "$RUNNER_TEMP/talk.log"; exit 1; }
       - name: Talk with it once
         run: node scripts/check-talk.mjs
