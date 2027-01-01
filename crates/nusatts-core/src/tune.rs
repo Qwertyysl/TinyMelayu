@@ -2,7 +2,7 @@
 //! rounding of one changes in the layer's output is made good, as far as it can be, by the weights still to come.
 use crate::container::{f16_to_f32, f32_to_f16};
 use crate::kernels::{panel_mul, NR};
-use crate::linear::{best_q4_scale, q4_code, GROUP};
+use crate::linear::{best_scale, code, GROUP};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -95,7 +95,7 @@ fn inverse_root(h: &[f64], n: usize) -> Option<Vec<f64>> {
 }
 
 /// Row-major weights `[outputs, inputs]` -> scales (f16 bits) `[outputs, groups]` and codes `[outputs, inputs]`.
-pub(crate) fn q4(w: &[f32], outputs: usize, inputs: usize, p: &Products) -> (Vec<u16>, Vec<i8>) {
+pub(crate) fn fit(w: &[f32], outputs: usize, inputs: usize, p: &Products, low: f32) -> (Vec<u16>, Vec<i8>) {
     let (n, groups) = (inputs, inputs.div_ceil(GROUP));
     let mut h: Vec<f64> = p.sum.iter().map(|x| *x as f64 / p.frames.max(1) as f64).collect();
     let mean = (0..n).map(|i| h[i * n + i]).sum::<f64>() / n as f64;
@@ -116,13 +116,13 @@ pub(crate) fn q4(w: &[f32], outputs: usize, inputs: usize, p: &Products) -> (Vec
         if i % GROUP == 0 {
             for o in 0..outputs {
                 let row: Vec<f32> = (i..(i + GROUP).min(n)).map(|i| x[i * outputs + o]).collect();
-                scale[o * groups + g] = f32_to_f16(best_q4_scale(&row));
+                scale[o * groups + g] = f32_to_f16(best_scale(&row, low));
             }
         }
         let d = u[i * n + i];
         for o in 0..outputs {
             let s = f16_to_f32(scale[o * groups + g]);
-            let c = q4_code(x[i * outputs + o], s);
+            let c = code(x[i * outputs + o], s, low);
             codes[o * n + i] = c;
             error[o] = ((x[i * outputs + o] - c as f32 * s) as f64 / d) as f32;
         }
@@ -174,7 +174,9 @@ mod tests {
         };
         let exact = run(Linear::new(&w, None, 20, n, Precision::F32));
         let far = |y: Vec<f32>| y.iter().zip(&exact).map(|(a, b)| (a - b).powi(2)).sum::<f32>();
-        let (plain, tuned) = (far(run(Linear::new(&w, None, 20, n, Precision::Q4))), far(run(Linear::tuned_q4(&w, None, 20, n, p))));
-        assert!(tuned < 0.3 * plain, "{tuned} {plain}");
+        for bits in [Precision::Q4, Precision::Q3] {
+            let (plain, tuned) = (far(run(Linear::new(&w, None, 20, n, bits))), far(run(Linear::tuned(&w, None, 20, n, p, bits))));
+            assert!(tuned < 0.3 * plain, "{bits:?} {tuned} {plain}");
+        }
     }
 }

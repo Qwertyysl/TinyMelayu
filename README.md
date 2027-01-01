@@ -1,6 +1,6 @@
 # NUSATTS
 
-Malaysian text to speech in Rust: Malay, Malaysian English and both mixed in one sentence. One program and one 25 MB model file, CPU only,
+Malaysian text to speech in Rust: Malay, Malaysian English and both mixed in one sentence. One program and one 20 MB model file, CPU only,
 offline, with a command line and an HTTP API that streams.
 
 ```sh
@@ -17,9 +17,9 @@ curl localhost:8080/v1/audio/speech -H 'content-type: application/json' -o hai.w
 Full duplex: on one WebSocket, text goes in word by word while speech comes out, and the user can interrupt. Try it in a browser at
 http://127.0.0.1:8080, and see [docs/api.md](docs/api.md#full-duplex). The server speaks but does not listen: speech recognition is not part of it.
 
-| On 1 thread of a 2.1 GHz Xeon | 4-bit (in this repository) | 8-bit |
+| On 1 thread of a 2.1 GHz Xeon | 3-bit (in this repository) | 8-bit |
 |---|---|---|
-| Model file | 24.9 MB | 42.2 MB |
+| Model file | 20.0 MB | 42.2 MB |
 | Peak memory | 55 MB | 72 MB |
 | Time to load | 13 ms | 19 ms |
 | Real-time factor (lower is faster) | 0.12 | 0.08 |
@@ -53,8 +53,8 @@ The engine itself never uses the network. The model in this repository is from 1
 ## What it does not do
 
 - **Nobody has rated the voice yet.** We checked that the Rust engine computes what the original does, and how far quantisation moves the
-  numbers. That is no proof that it sounds natural or Malaysian. Listen to the samples first. If 4 bits sound worse to you than 8 in
-  `samples/precision`, use `PRECISION=q8 scripts/get-model.sh`.
+  numbers. That is no proof that it sounds natural or Malaysian. Listen to the samples first. The step from 4 to 3 bits was
+  judged by one Malay listener on one text, who heard no difference. If you do, use `PRECISION=q4` or `PRECISION=q8` with `scripts/get-model.sh`.
 - 5 to 15 MB was not reached at this quality. It needs a smaller network trained with the voice recordings, which are not public
   ([docs/compression.md](docs/compression.md)).
 - Two Malaysian voices. There is no voice cloning. English is spoken with a Malaysian accent only.

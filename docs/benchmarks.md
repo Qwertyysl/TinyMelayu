@@ -7,7 +7,10 @@ Repeat them with `nusatts bench`. It needs about 15 s.
 
 ## Engine, one thread
 
-| | 4 bits (default) | 8 bits | f32 | 4 bits, AVX2 | 4 bits, no SIMD choice (SSE2) | 4 bits, static musl program |
+The model in the repository has 3 bits since later that day. It is unpacked to 4 when it is loaded, so that only its size and loading time differ
+from the column for 4 bits: 19.99 MB, and 26 ms.
+
+| | 4 bits | 8 bits | f32 | 4 bits, AVX2 | 4 bits, no SIMD choice (SSE2) | 4 bits, static musl program |
 |---|---|---|---|---|---|---|
 | Model file | 24.86 MB | 42.16 MB | 161.58 MB | 24.86 MB | 24.86 MB | 24.86 MB |
 | Loading | 12.5 ms | 19.4 ms | 96.7 ms | 12.2 ms | 12.9 ms | 16.6 ms |

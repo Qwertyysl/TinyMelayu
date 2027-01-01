@@ -7,7 +7,7 @@ text -> normalise -> language of each word -> phonemes -> encoder -> prosody -> 
 
 | Crate | Holds |
 |---|---|
-| `nusatts-core` | the `.ntts` file format, matrix layers in f32, 8 and 4 bits, kernels for AVX-512, AVX2, NEON and any CPU |
+| `nusatts-core` | the `.ntts` file format, matrix layers in f32, 8, 4 and 3 bits, kernels for AVX-512, AVX2, NEON and any CPU |
 | `nusatts-phonemizer` | numbers, money, dates and abbreviations to words; Malay rules; English table and letter-to-sound rules; which word is which language |
 | `nusatts-inference` | the networks, streaming, the choice among several readings of a long text, `Engine` |
 | `nusatts-audio` | WAV and 16-bit samples |

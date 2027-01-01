@@ -6,7 +6,7 @@
 #
 # Settings, all optional:
 #   MODEL=models/nusatts.ntts   the file to make
-#   PRECISION=q4                q4 (25 MB) or q8 (42 MB, faster and closer to the original)
+#   PRECISION=q3                q3 (20 MB), q4 (25 MB) or q8 (42 MB, faster and closer to the original)
 #   STYLES=few                  few, all or none
 #   REVISION=<commit>           this revision and not the newest
 #   NUSATTS_BIN=<path>          the nusatts program
@@ -20,7 +20,7 @@ REPO=Scicom-intl/Tiny-TTS
 API=https://huggingface.co/api/models
 DIR=xl/pytorch
 MODEL=${MODEL:-models/nusatts.ntts}
-PRECISION=${PRECISION:-q4}
+PRECISION=${PRECISION:-q3}
 say() { echo "get-model: $*" >&2; }
 die() { say "$*"; exit 1; }
 fetch() { curl --fail --silent --show-error --location --retry 4 --connect-timeout 20 "$@"; }
@@ -69,7 +69,7 @@ for f in am.pt voc.pt meta.json styles.json; do
   [ "$got" = "$want" ] || die "$f is damaged: its checksum is $got and not $want"
 done
 
-say "converting ($PRECISION; 4 bits take about a minute)"
+say "converting ($PRECISION; 3 and 4 bits take about a minute)"
 "$bin" convert --input "$work" --output "$work/new.ntts" --precision "$PRECISION" --styles "${STYLES:-few}" --revision "$new" \
   || die "this version of nusatts cannot read the new revision; the old model stays"
 

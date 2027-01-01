@@ -10,7 +10,7 @@ Environment=NUSATTS_BIN=/usr/local/bin/nusatts MODEL=/var/lib/nusatts/nusatts.nt
 # the service loads the model once, at its start
 Environment="ON_CHANGE=systemctl try-restart nusatts.service"
 Nice=15
-# 4-bit conversion peaks at 950 MB
+# 3-bit conversion peaks at 950 MB
 MemoryMax=1200M
 ProtectSystem=strict
 ReadWritePaths=/var/lib/nusatts

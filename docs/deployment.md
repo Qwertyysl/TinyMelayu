@@ -3,7 +3,7 @@
 The systemd units were checked for syntax but never started on a real server. The program, its graceful stop and the update script were run
 by hand.
 
-Any 64-bit Linux on x86-64 or ARM64. Memory: the 4-bit model takes about 100 MB with four workers and 60 MB with one; leave room for long texts.
+Any 64-bit Linux on x86-64 or ARM64. Memory: the model takes about 100 MB with four workers and 60 MB with one; leave room for long texts.
 
 ```sh
 cargo build --release
@@ -32,7 +32,7 @@ change is kept as `nusatts.ntts.previous`.
 It cannot judge how a new revision *sounds*. Whoever wants to listen first leaves the timer off, and runs `get-model.sh --check` now and then. A
 wholly new kind of model, from this publisher or another, needs changes to the converter and the engine. `--check` lists the publisher's newest.
 
-**Memory of an update:** making the 4-bit model takes 950 MB for about a minute, much more than speaking does. On a server with 1 GB, set
+**Memory of an update:** making the 3-bit model takes 950 MB for about a minute, much more than speaking does. On a server with 1 GB, set
 `PRECISION=q8` in `nusatts-update.service` (peak 445 MB, one second), or run `get-model.sh` on another machine and copy the file. The unit's `MemoryMax`
 stops an update that grows beyond its share; the old model then stays.
 

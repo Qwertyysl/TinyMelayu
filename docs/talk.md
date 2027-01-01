@@ -2,7 +2,7 @@
 
 The page can also hold a spoken conversation, in which you can interrupt it by speaking:
 
-    your voice > text (Tiny-Malaysian-STT, 50 MB) > answer (Gemma 4 E2B cut to 1.3 GB) > voice (this project, 25 MB)
+    your voice > text (Tiny-Malaysian-STT, 50 MB) > answer (Gemma 4 E2B cut to 1.3 GB) > voice (this project, 20 MB)
 
 Everything runs on a CPU. `.github/workflows/talk.yml` runs it on a GitHub runner for 15 to 60 minutes.
 

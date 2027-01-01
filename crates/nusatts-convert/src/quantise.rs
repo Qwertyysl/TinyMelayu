@@ -1,4 +1,4 @@
-//! An f32 `.ntts` file -> the same with 8 or 4 bits a weight. For 4 bits the full model first speaks the calibration sentences
+//! An f32 `.ntts` file -> the same with 8, 4 or 3 bits a weight. For 4 and 3 bits the full model first speaks the calibration sentences
 //! (data/calibration.tsv, none of them in the evaluation set), and every layer's weights are fitted to the inputs seen.
 use anyhow::{Context, Result};
 use nusatts_core::tune::Seen;
@@ -16,7 +16,7 @@ fn precision(name: &str, shape: &[usize], text: Precision, decoder: Precision, v
     };
     match p {
         _ if shape.iter().any(|n| *n <= 3) => Precision::F32, // a few numbers
-        Precision::Q4 if matches!(name, "dec.out" | "voc.head") => Precision::Q8, // small, and heard directly
+        Precision::Q4 | Precision::Q3 if matches!(name, "dec.out" | "voc.head") => Precision::Q8, // small, and heard directly
         p => p,
     }
 }
@@ -40,7 +40,7 @@ fn watch(input: &Path) -> Result<Seen> {
 
 pub fn quantise(input: &Path, output: &Path, text: Precision, decoder: Precision, vocoder: Precision) -> Result<()> {
     let c = Container::open(input)?;
-    let seen = if [text, decoder, vocoder].contains(&Precision::Q4) { watch(input)? } else { Seen::default() };
+    let seen = if [text, decoder, vocoder].iter().any(|p| matches!(p, Precision::Q4 | Precision::Q3)) { watch(input)? } else { Seen::default() };
     let seen = seen.lock().unwrap_or_else(|p| p.into_inner());
     let layers: Vec<(&String, Vec<usize>)> = c.tensors.iter().filter(|(_, e)| e.dtype == "panel32").map(|(n, e)| (n, e.shape.clone())).collect();
     let next = AtomicUsize::new(0);
@@ -50,7 +50,7 @@ pub fn quantise(input: &Path, output: &Path, text: Precision, decoder: Precision
         while let Some((name, shape)) = layers.get(next.fetch_add(1, Ordering::Relaxed)) {
             let (w, b) = Linear::load(&c, name, shape[0], shape[1])?.plain().context("expected f32 weights")?;
             let l = match (precision(name, shape, text, decoder, vocoder), seen.get(*name)) {
-                (Precision::Q4, Some(h)) => Linear::tuned_q4(&w, b, shape[0], shape[1], h),
+                (p @ (Precision::Q4 | Precision::Q3), Some(h)) => Linear::tuned(&w, b, shape[0], shape[1], h, p),
                 (p, _) => Linear::new(&w, b, shape[0], shape[1], p),
             };
             out.push((name.to_string(), l));
