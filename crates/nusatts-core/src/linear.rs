@@ -8,6 +8,7 @@
 //! * `q4`: per output and group of [`GROUP`] inputs, a scale (f16); weights are 4 bits in -8..=7.
 use crate::container::{f16_to_f32, f32_to_f16, Container, Writer};
 use crate::kernels::{self, NR};
+use crate::tune::{self, Watch};
 use anyhow::{bail, ensure, Result};
 
 pub const GROUP: usize = 32;
@@ -42,6 +43,8 @@ pub struct Linear {
     pub outputs: usize,
     bias: Option<Vec<f32>>,
     weight: Weight,
+    /// Collects statistics of the inputs, when weights are about to be quantised with them (see [`crate::tune`]).
+    watch: Option<Watch>,
 }
 
 /// Row-major `[outputs, inputs]` -> panels `[panel][input][NR]`, zero-padded.
@@ -74,26 +77,35 @@ impl Linear {
                 Weight::Q8 { w: q.collect(), scale }
             }
             Precision::Q4 => {
-                let (panels, groups) = (outputs.div_ceil(NR), inputs.div_ceil(GROUP));
-                let mut scale = vec![0u16; panels * groups * NR];
-                let mut q = vec![0u8; panels * inputs * NR / 2];
+                let groups = inputs.div_ceil(GROUP);
+                let (mut scale, mut codes) = (vec![0u16; outputs * groups], vec![0i8; outputs * inputs]);
                 for o in 0..outputs {
                     for g in 0..groups {
-                        let row = &w[o * inputs + g * GROUP..(o * inputs + (g + 1) * GROUP).min((o + 1) * inputs)];
-                        let s16 = f32_to_f16(best_q4_scale(row));
-                        let s = f16_to_f32(s16);
-                        scale[((o / NR) * groups + g) * NR + o % NR] = s16;
-                        for (i, x) in row.iter().enumerate() {
-                            let v = if s != 0.0 { (x / s).round().clamp(-8.0, 7.0) as i8 } else { 0 };
-                            let k = (o / NR) * inputs * NR + (g * GROUP + i) * NR + o % NR;
-                            q[k / 2] |= ((v + 8) as u8) << (4 * (k % 2));
+                        let at = o * inputs + g * GROUP..o * inputs + ((g + 1) * GROUP).min(inputs);
+                        let s = f32_to_f16(best_q4_scale(&w[at.clone()]));
+                        scale[o * groups + g] = s;
+                        for (c, x) in codes[at.clone()].iter_mut().zip(&w[at]) {
+                            *c = q4_code(*x, f16_to_f32(s));
                         }
                     }
                 }
-                Weight::Q4 { scale, w: q }
+                pack_q4(&scale, &codes, outputs, inputs)
             }
         };
-        Self { inputs, outputs, bias, weight }
+        Self { inputs, outputs, bias, weight, watch: None }
+    }
+
+    /// 4-bit weights chosen so that the layer's output on inputs like those of `h` changes least.
+    pub fn tuned_q4(w: &[f32], bias: Option<Vec<f32>>, outputs: usize, inputs: usize, h: &tune::Products) -> Self {
+        let (scale, codes) = tune::q4(w, outputs, inputs, h);
+        Self { inputs, outputs, bias, weight: pack_q4(&scale, &codes, outputs, inputs), watch: None }
+    }
+
+    /// The row-major matrix of an f32 layer, and its bias.
+    pub fn plain(&self) -> Option<(Vec<f32>, Option<Vec<f32>>)> {
+        let Weight::F32(p) = &self.weight else { return None };
+        let (n, m) = (self.outputs, self.inputs);
+        Some(((0..n * m).map(|k| p[(k / m / NR) * m * NR + k % m * NR + k / m % NR]).collect(), self.bias.clone()))
     }
 
     pub fn save(&self, w: &mut Writer, name: &str) {
@@ -136,9 +148,9 @@ impl Linear {
                 Weight::Q4 { scale: b[..k].chunks_exact(2).map(|x| u16::from_le_bytes([x[0], x[1]])).collect(), w: b[k..].to_vec() }
             }
         };
-        let name = format!("{name}.bias");
-        let bias = if c.tensors.contains_key(&name) { Some(c.vec(&name, &[outputs])?) } else { None };
-        Ok(Self { inputs, outputs, bias, weight })
+        let b = format!("{name}.bias");
+        let bias = if c.tensors.contains_key(&b) { Some(c.vec(&b, &[outputs])?) } else { None };
+        Ok(Self { inputs, outputs, bias, weight, watch: c.watch.as_ref().map(|all| Watch::new(all, name, inputs)) })
     }
 
     /// `x`: `[frames, inputs]`; `y`: `[frames, outputs]`, overwritten.
@@ -149,6 +161,9 @@ impl Linear {
         y.resize(t * self.outputs, 0.0);
         if t == 0 {
             return;
+        }
+        if let Some(w) = &self.watch {
+            w.see(x);
         }
         let size = self.inputs * NR;
         if !matches!(self.weight, Weight::F32(_)) {
@@ -186,8 +201,33 @@ impl Linear {
     }
 }
 
+pub(crate) fn q4_code(x: f32, scale: f32) -> i8 {
+    if scale != 0.0 {
+        (x / scale).round().clamp(-8.0, 7.0) as i8
+    } else {
+        0
+    }
+}
+
+/// Row-major codes `[outputs, inputs]` and scales `[outputs, groups]` -> panels.
+fn pack_q4(scales: &[u16], codes: &[i8], outputs: usize, inputs: usize) -> Weight {
+    let (panels, groups) = (outputs.div_ceil(NR), inputs.div_ceil(GROUP));
+    let mut scale = vec![0u16; panels * groups * NR];
+    let mut w = vec![0u8; panels * inputs * NR / 2];
+    for o in 0..outputs {
+        for g in 0..groups {
+            scale[((o / NR) * groups + g) * NR + o % NR] = scales[o * groups + g];
+        }
+        for i in 0..inputs {
+            let k = (o / NR) * inputs * NR + i * NR + o % NR;
+            w[k / 2] |= ((codes[o * inputs + i] + 8) as u8) << (4 * (k % 2));
+        }
+    }
+    Weight::Q4 { scale, w }
+}
+
 /// The scale with the least squared error for one group of weights: the extreme value gets -8, or a little less is clipped.
-fn best_q4_scale(row: &[f32]) -> f32 {
+pub(crate) fn best_q4_scale(row: &[f32]) -> f32 {
     let m = row.iter().fold(0f32, |a, x| if x.abs() > a.abs() { *x } else { a });
     if m == 0.0 {
         return 0.0;

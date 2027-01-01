@@ -31,6 +31,8 @@ pub struct Container {
     pub tensors: BTreeMap<String, Entry>,
     file: Mutex<File>,
     base: u64,
+    /// Given: layers loaded from here collect statistics of their inputs in it.
+    pub watch: Option<crate::tune::Seen>,
 }
 
 impl Container {
@@ -53,7 +55,7 @@ impl Container {
             let end = e.offset.checked_add(e.size).and_then(|x| x.checked_add(base));
             ensure!(end.is_some_and(|x| x <= len), "tensor {k} lies outside the file (truncated download?)");
         }
-        Ok(Self { meta: header.meta, tensors: header.tensors, file: Mutex::new(file), base })
+        Ok(Self { meta: header.meta, tensors: header.tensors, file: Mutex::new(file), base, watch: None })
     }
 
     pub fn entry(&self, name: &str) -> Result<&Entry> {

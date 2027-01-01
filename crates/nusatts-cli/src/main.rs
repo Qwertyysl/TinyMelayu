@@ -35,11 +35,12 @@ const HELP: &str = "nusatts - Malaysian text to speech, in Rust
   nusatts bench [options]             measure this machine (see docs/benchmarks.md)
           --sentences FILE            a line each: language, tab, text
           --threads N                 sentences spoken at the same time [1]
+  nusatts compare --against FILE      how far the model's numbers are from those of another conversion (f32)
   nusatts convert --input DIR [options]
           --input DIR                 am.pt, voc.pt, meta.json and styles.json of Tiny-TTS
       -o, --output FILE               [models/nusatts.ntts]
           --precision f32|q8|q4       of all weights
-          --acoustic P, --vocoder P   of one network [q8, q8]
+          --text P, --decoder P, --vocoder P     of one network [q8, q8, q8]
           --styles all|few|none|LIST  LIST is separated by ; [few]
           --revision HASH             where the files came from, if not the revision this version was written for
 
@@ -52,6 +53,7 @@ struct Args {
     output: Option<PathBuf>,
     input: Option<PathBuf>,
     sentences: Option<PathBuf>,
+    against: Option<PathBuf>,
     request: Request,
     text: Vec<String>,
     raw: bool,
@@ -61,7 +63,8 @@ struct Args {
     max_chars: Option<usize>,
     grace: Option<u64>,
     threads: Option<usize>,
-    acoustic: Option<String>,
+    text_precision: Option<String>,
+    decoder: Option<String>,
     vocoder: Option<String>,
     styles: Option<String>,
     revision: Option<String>,
@@ -91,12 +94,14 @@ fn parse() -> Result<Option<(String, Args)>> {
             Long("grace") => a.grace = Some(p.value()?.parse()?),
             Long("threads") => a.threads = Some(p.value()?.parse()?),
             Long("sentences") => a.sentences = Some(p.value()?.into()),
+            Long("against") => a.against = Some(p.value()?.into()),
             Long("input") => a.input = Some(p.value()?.into()),
             Long("precision") => {
-                a.acoustic = Some(p.value()?.string()?);
-                a.vocoder = a.acoustic.clone();
+                let all = Some(p.value()?.string()?);
+                (a.text_precision, a.decoder, a.vocoder) = (all.clone(), all.clone(), all);
             }
-            Long("acoustic") => a.acoustic = Some(p.value()?.string()?),
+            Long("text") => a.text_precision = Some(p.value()?.string()?),
+            Long("decoder") => a.decoder = Some(p.value()?.string()?),
             Long("vocoder") => a.vocoder = Some(p.value()?.string()?),
             Long("styles") => a.styles = Some(p.value()?.string()?),
             Long("revision") => a.revision = Some(p.value()?.string()?),
@@ -174,7 +179,8 @@ fn convert(a: Args) -> Result<()> {
     nusatts_convert::convert(&nusatts_convert::Options {
         input: a.input.context("--input is needed: the folder with am.pt, voc.pt, meta.json and styles.json")?,
         output: output.clone(),
-        acoustic: p(&a.acoustic)?,
+        text: p(&a.text_precision)?,
+        decoder: p(&a.decoder)?,
         vocoder: p(&a.vocoder)?,
         styles: a.styles.unwrap_or_else(|| "few".into()),
         revision: a.revision,
@@ -194,6 +200,7 @@ fn main() -> Result<()> {
         "serve" => serve(a)?,
         "convert" => convert(a)?,
         "bench" => bench::run(&a.model(), a.sentences.as_deref(), a.threads.unwrap_or(1).max(1), &a.request)?,
+        "compare" => bench::compare(&a.load()?, &Engine::load(a.against.as_ref().context("--against is needed")?)?, a.sentences.as_deref())?,
         "info" => println!("{}", serde_json::to_string_pretty(&a.load()?.about)?),
         "voices" => {
             let e = a.load()?;

@@ -26,9 +26,9 @@ const ALIASES: [(&str, &str); 19] = [
 ];
 
 #[derive(Deserialize)]
-struct Style {
+pub(crate) struct Style {
     /// Row of the table of conditions.
-    row: usize,
+    pub row: usize,
     /// The row for what follows a whispered sentence.
     hush: usize,
     /// The row in a text of several sentences.
@@ -47,15 +47,15 @@ fn one() -> f32 {
 }
 
 #[derive(Deserialize)]
-struct Voice {
-    row: usize,
-    f0_mu: f32,
-    f0_sd: f32,
-    styles: BTreeMap<String, Style>,
+pub(crate) struct Voice {
+    pub row: usize,
+    pub f0_mu: f32,
+    pub f0_sd: f32,
+    pub styles: BTreeMap<String, Style>,
 }
 
 #[derive(Deserialize)]
-struct Meta {
+pub(crate) struct Meta {
     architecture: String,
     symbols: Vec<String>,
     langs: Vec<String>,
@@ -67,9 +67,9 @@ struct Meta {
 }
 
 pub struct Engine {
-    am: Acoustic,
-    voc: Vocoder,
-    meta: Meta,
+    pub(crate) am: Acoustic,
+    pub(crate) voc: Vocoder,
+    pub(crate) meta: Meta,
     ids: HashMap<String, u32>,
     burst: u32,
     breath: Vec<bool>,
@@ -101,8 +101,8 @@ impl Default for Request {
     }
 }
 
-struct Part {
-    symbols: Vec<u32>,
+pub(crate) struct Part {
+    pub symbols: Vec<u32>,
     /// Samples of silence after it.
     pause: usize,
     /// It follows a whispered sentence of the text, so it is whispered too.
@@ -112,16 +112,19 @@ struct Part {
 /// A request that was checked and turned into symbols, ready to be spoken.
 pub struct Spoken<'a> {
     engine: &'a Engine,
-    voice: &'a Voice,
-    style: &'a Style,
-    lang: usize,
-    parts: Vec<Part>,
+    pub(crate) voice: &'a Voice,
+    pub(crate) style: &'a Style,
+    pub(crate) lang: usize,
+    pub(crate) parts: Vec<Part>,
     request: Request,
 }
 
 impl Engine {
     pub fn load(path: impl AsRef<Path>) -> Result<Self> {
-        let c = Container::open(path)?;
+        Self::from_container(Container::open(path)?)
+    }
+
+    pub fn from_container(c: Container) -> Result<Self> {
         let meta: Meta = serde_json::from_value(c.meta.clone()).context("the model's header lacks something this version needs: convert the model again")?;
         ensure!(meta.architecture == "tiny-tts-baked", "unsupported architecture {:?}", meta.architecture);
         let (am, voc) = (Acoustic::load(&c)?, Vocoder::load(&c)?);

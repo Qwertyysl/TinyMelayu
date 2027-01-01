@@ -1,5 +1,6 @@
 //! Tiny-TTS inference in Rust: text to waveform, in blocks.
 pub mod acoustic;
+pub mod compare;
 pub mod engine;
 pub mod layers;
 pub mod rng;

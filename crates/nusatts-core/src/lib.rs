@@ -2,6 +2,7 @@
 pub mod container;
 pub mod kernels;
 pub mod linear;
+pub mod tune;
 
 pub use container::{Container, Writer};
 pub use linear::{Linear, Precision};

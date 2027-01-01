@@ -1,6 +1,7 @@
 //! Measures the engine on this machine: start, latency, speed, memory, CPU.
 use anyhow::{Context, Result};
 use nusatts_audio::SAMPLE_RATE;
+use nusatts_inference::compare::Difference;
 use nusatts_inference::{Engine, Request, Scratch};
 use serde_json::json;
 use std::path::Path;
@@ -28,16 +29,39 @@ fn middle(v: &mut [f64]) -> f64 {
     v.get(v.len() / 2).copied().unwrap_or(0.0)
 }
 
+fn requests(sentences: Option<&Path>, like: &Request) -> Result<Vec<Request>> {
+    let text = match sentences {
+        Some(p) => std::fs::read_to_string(p).with_context(|| format!("reading {}", p.display()))?,
+        None => SENTENCES.into(),
+    };
+    let list: Vec<Request> = text.lines().filter_map(|l| l.split_once('\t')).map(|(l, t)| Ok(Request { lang: l.parse().map_err(anyhow::Error::msg)?, text: t.into(), ..like.clone() })).collect::<Result<_>>()?;
+    anyhow::ensure!(!list.is_empty(), "no sentences: a line each, with the language, a tab and the text");
+    Ok(list)
+}
+
+fn round(x: f64, d: i32) -> f64 {
+    (x * 10f64.powi(d)).round() / 10f64.powi(d)
+}
+
+/// What a smaller precision does to the numbers, on every sentence in every voice.
+pub fn compare(engine: &Engine, reference: &Engine, sentences: Option<&Path>) -> Result<()> {
+    let (mut sum, mut s) = (Difference::default(), Scratch::default());
+    for voice in reference.voices() {
+        for r in requests(sentences, &Request { voice: voice.into(), ..Request::default() })? {
+            sum.add(reference, engine, &r, &mut s).map_err(anyhow::Error::msg)?;
+        }
+    }
+    let report: serde_json::Map<String, serde_json::Value> = sum.report().into_iter().map(|(k, v)| (k.into(), round(v, 3).into())).collect();
+    println!("{}", serde_json::to_string_pretty(&json!({"precision": engine.about["precision"], "reference": reference.about["precision"], "difference": report}))?);
+    Ok(())
+}
+
 pub fn run(model: &Path, sentences: Option<&Path>, threads: usize, like: &Request) -> Result<()> {
     let t = Instant::now();
     let engine = Engine::load(model).with_context(|| format!("loading {}", model.display()))?;
     let load = t.elapsed().as_secs_f64();
     let loaded = memory();
-    let text = match sentences {
-        Some(p) => std::fs::read_to_string(p).with_context(|| format!("reading {}", p.display()))?,
-        None => SENTENCES.into(),
-    };
-    let requests: Vec<Request> = text.lines().filter_map(|l| l.split_once('\t')).map(|(l, t)| Ok(Request { lang: l.parse().map_err(anyhow::Error::msg)?, text: t.into(), ..like.clone() })).collect::<Result<_>>()?;
+    let requests = requests(sentences, like)?;
     // the first one of a fresh process also parses the word lists
     let t = Instant::now();
     let mut first = None;
@@ -71,7 +95,6 @@ pub fn run(model: &Path, sentences: Option<&Path>, threads: usize, like: &Reques
     let (wall, used) = (start.elapsed().as_secs_f64(), cpu() - before);
     let audio: f64 = rows.iter().map(|r| r[2]).sum();
     let work: f64 = rows.iter().map(|r| r[1]).sum();
-    let round = |x: f64, d: i32| (x * 10f64.powi(d)).round() / 10f64.powi(d);
     let report = json!({
         "model_mb": round(std::fs::metadata(model)?.len() as f64 / 1e6, 2),
         "binary_mb": round(std::fs::metadata(std::env::current_exe()?)?.len() as f64 / 1e6, 2),

@@ -155,6 +155,25 @@ pub fn is_breath(symbol: &str) -> bool {
     symbol.starts_with('<') && ["sigh", "breath", "gasp", "yawn", "exhal", "pant", "inhal"].iter().any(|x| symbol.contains(x))
 }
 
+/// Log-mel spectrogram `[frames, 100]` of a signal, a frame for every 256 samples from which 1,024 follow.
+pub fn log_mel(wav: &[f32], v: &Vocoder) -> Vec<f32> {
+    let top = 2595.0 * (1.0 + SR / 2.0 / 700.0).log10();
+    let edge: Vec<f32> = (0..MELS + 2).map(|i| 700.0 * (10f32.powf(top * i as f32 / (MELS + 1) as f32 / 2595.0) - 1.0)).collect();
+    let (mut buf, mut spec, mut out) = (v.forward.make_input_vec(), v.forward.make_output_vec(), vec![]);
+    for frame in wav.windows(N_FFT).step_by(HOP) {
+        buf.iter_mut().zip(frame).zip(&v.window).for_each(|((b, x), w)| *b = x * w);
+        v.forward.process(&mut buf, &mut spec).expect("buffer sizes are fixed");
+        for e in edge.windows(3) {
+            let (lo, mid, hi) = (e[0], e[1], e[2]);
+            let bin = SR / N_FFT as f32;
+            let bins = (lo / bin).ceil() as usize..=((hi / bin) as usize).min(N_FFT / 2);
+            let sum: f32 = bins.map(|k| (k as f32 * bin, spec[k].norm())).map(|(f, a)| a * ((f - lo) / (mid - lo)).min((hi - f) / (hi - mid)).max(0.0)).sum();
+            out.push(sum.max(1e-7).ln());
+        }
+    }
+    out
+}
+
 /// The decoder gives a breath its average spectrum, a smooth hiss. Real noise flickers: the flicker of white noise is added to the log-mel
 /// of a breath's frames that have no pitch. `breath[i]`: phoneme `i` belongs to a breath.
 pub fn grain(breath: &[bool], dur: &[u32], f0: &[f32], rng: &mut Rng, v: &Vocoder) -> Option<Vec<f32>> {
@@ -170,20 +189,7 @@ pub fn grain(breath: &[bool], dur: &[u32], f0: &[f32], rng: &mut Rng, v: &Vocode
     }).collect();
     // log-mel of white noise over its own median, band by band
     let t = n.max(256);
-    let noise = rng.normals((t + 4) * HOP);
-    let top = 2595.0 * (1.0 + SR / 2.0 / 700.0).log10();
-    let edge: Vec<f32> = (0..MELS + 2).map(|i| 700.0 * (10f32.powf(top * i as f32 / (MELS + 1) as f32 / 2595.0) - 1.0)).collect();
-    let (mut buf, mut spec, mut m) = (v.forward.make_input_vec(), v.forward.make_output_vec(), vec![0f32; t * MELS]);
-    for i in 0..t {
-        buf.iter_mut().zip(&noise[i * HOP..]).zip(&v.window).for_each(|((b, x), w)| *b = x * w);
-        v.forward.process(&mut buf, &mut spec).expect("buffer sizes are fixed");
-        for (b, m) in m[i * MELS..][..MELS].iter_mut().enumerate() {
-            let (lo, mid, hi) = (edge[b], edge[b + 1], edge[b + 2]);
-            let bin = SR / N_FFT as f32;
-            let sum: f32 = ((lo / bin).ceil() as usize..=((hi / bin) as usize).min(N_FFT / 2)).map(|k| (k as f32 * bin, spec[k].norm())).map(|(f, a)| a * ((f - lo) / (mid - lo)).min((hi - f) / (hi - mid)).max(0.0)).sum();
-            *m = sum.max(1e-7).ln();
-        }
-    }
+    let m = log_mel(&rng.normals((t + 4) * HOP), v);
     let mut out = vec![0.0; n * MELS];
     for b in 0..MELS {
         let mut s: Vec<f32> = (0..t).map(|i| m[i * MELS + b]).collect();
