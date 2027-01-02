@@ -49,6 +49,14 @@ Without `EAR` one can only type.
 `TALK_KEY` is the password, `PORT` the port, `THREADS` how many processors the language model uses (all, if not given). After `LLM_IDLE` minutes
 without a question (10) the language model's memory is given back; it is opened again when someone talks.
 
+### From an app, speaking while the answer is written
+
+The page already does this by itself. An app needs the voice from the server too: run `nusatts serve` beside `nusatts-talk`
+([deployment.md](deployment.md)). `scripts/talk-client.mjs` passes each piece of the answer straight on to the voice's WebSocket, and gives the sound
+back as it is made; it is both a program to try and a module to copy from. With a five-sentence answer the first sound came after 1.0 to 1.2 s,
+while the last word was written after 4.3 to 5.7 s (model warm, two threads, the machine of the table below). Keep the keys on your own server,
+not in the app.
+
 ### What a server needs
 
 **Least: 2 processors (x86-64 with AVX2) and 2 GB of memory. Comfortable: 4 and 4 GB.** One conversation at a time; others wait.
