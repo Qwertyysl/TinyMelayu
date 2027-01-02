@@ -39,6 +39,7 @@ fn reads_malay_words_as_the_dictionary() {
     }
     for (w, want) in [
         ("walaupun", "waˈlaʊpun"), ("sampaikan", "samˈpaɪkan"), ("pakaian", "paˈkaɪan"), ("kedainya", "kəˈdaɪɲə"),
+        ("nuklear", "nuˈklear"), ("demokrat", "deˈmokrat"), ("mengkritik", "məŋˈkritiʔ"), ("maklum", "ˈmaʔlum"), ("ikrar", "ˈiʔrar"),
         ("kebaikan", "kəbaˈikan"), ("kelainan", "kəlaˈinan"), ("kenaikan", "kənaˈikan"),
     ] {
         assert_eq!(phonemize(&format!("aku suka {w} itu"), Lang::Ms).split(' ').nth(2), Some(want), "{w}");
@@ -81,7 +82,7 @@ fn reads_as_the_reference() {
                 w.rfind(d).is_some_and(|i| ["kan", "nya", "lah", "kah", "ku", "mu", "pun", "an", "annya", "kannya", "kanlah", "nyalah"].contains(&&w[i + 2..]))
             }));
             let weak = |w: &str| w.split('-').any(|w| ["er", "syen", "ernya"].iter().any(|e| w.ends_with(e)));
-            glide(w) || weak(w) || include_str!("../data/ms-read.txt").lines().any(|l| w.contains(l.split('\t').next().unwrap()))
+            glide(w) || weak(w) || w.contains("kl") || w.contains("kr") || include_str!("../data/ms-read.txt").lines().any(|l| w.contains(l.split('\t').next().unwrap()))
         };
         let changed = analyse(line, lang).iter().any(|t| {
             let w = t.word.to_lowercase();

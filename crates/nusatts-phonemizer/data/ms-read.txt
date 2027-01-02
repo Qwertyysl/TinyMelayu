@@ -28,6 +28,7 @@ deklarasi	e
 dekorasi	e
 delegasi	ee
 demensia	ee
+demokrat	e
 denda	ə
 depresi	ee
 diesel	eə
@@ -64,6 +65,8 @@ elektron	ee
 elemen	eeə
 elit	e
 endah	e
+enkripsi	e
+ensiklopedia	ee
 entiti	e
 enzim	e
 epilepsi	ee
@@ -139,6 +142,7 @@ meter	eə
 molekul	e
 negatif	e
 nuklear	e
+nukleus	e
 objektif	e
 obsesi	e
 oksigen	ə
@@ -189,6 +193,8 @@ restoran	e
 revisi	e
 revolusi	e
 segmen	ee
+sekretariat	ee
+sekretaris	ee
 seksyen	eə
 sekta	e
 sekunder	eə

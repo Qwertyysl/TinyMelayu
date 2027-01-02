@@ -7,6 +7,12 @@ pub const PREFIXES: [&str; 21] = ["memper", "mempe", "menge", "meny", "meng", "m
 pub const SUFFIXES: [&str; 11] = ["kannya", "annya", "kanlah", "nya", "kan", "lah", "kah", "an", "i", "pun", "tah"];
 const DIGRAPHS: [(&str, &str); 7] = [("ng", "ŋ"), ("ny", "ɲ"), ("sy", "ʃ"), ("sh", "ʃ"), ("kh", "x"), ("gh", "ɣ"), ("ch", "tʃ")];
 
+/// Parts of loans whose kl or kr begins a syllable, so that the k is no stop: nu-klear, de-klarasi, but mak-lum, ik-rar.
+const KL_KR: [&str; 29] = [
+    "nukle", "nukli", "proklam", "deklar", "konklu", "eksklu", "siklop", "klasi", "klini", "klon", "klaim", "krasi", "krat", "kritik", "kretari", "rekrut",
+    "mikro", "skrip", "nkrip", "okrit", "nkrit", "rekrea", "akronim", "krimin", "bankr", "dekri", "ukrain", "kredi", "krim",
+];
+
 #[derive(Clone)]
 struct Unit {
     /// The letter of a vowel.
@@ -190,7 +196,11 @@ pub fn word(w: &str, name: bool) -> String {
     // a syllable takes one consonant before its vowel, and the first one all of them
     let i = nuclei[stress];
     let free = stress == 0 || i - 1 > nuclei[stress - 1] + at_diph(nuclei[stress - 1]) as usize;
-    let start = if stress == 0 { 0 } else if u[i - 1].vowel.is_none() && free { i - 1 } else { i };
+    let mut start = if stress == 0 { 0 } else if u[i - 1].vowel.is_none() && free { i - 1 } else { i };
+    let opens = |i: usize| u[i].sound == "k" && KL_KR.iter().any(|p| w.match_indices(p).any(|(at, _)| (at..at + p.len()).contains(&u[i].at)) && p.contains(if w[u[i].at..].starts_with("kl") { "kl" } else { "kr" }));
+    if start > 1 && opens(start - 1) && matches!(u[start].sound.as_str(), "l" | "r") {
+        start -= 1;
+    }
     let mut out = String::new();
     for (i, x) in u.iter().enumerate() {
         if i == start {
@@ -207,7 +217,8 @@ pub fn word(w: &str, name: bool) -> String {
         } else {
             let coda = i > first && u.get(i + 1).is_none_or(|n| n.vowel.is_none());
             // a k that closes a syllable; rakyat keeps its k
-            let stop = x.sound == "k" && coda && u.get(i + 1).is_none_or(|n| n.sound != "j");
+            let onset = u.get(i + 1).is_some_and(|n| matches!(n.sound.as_str(), "l" | "r")) && opens(i);
+            let stop = x.sound == "k" && coda && !onset && u.get(i + 1).is_none_or(|n| n.sound != "j");
             out.push_str(if stop { "ʔ" } else { &x.sound });
         }
     }

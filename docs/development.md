@@ -42,7 +42,7 @@ source of all other English words here. Butterworth is written by hand. And a se
 same listener compared one mixed and one English text, before and after, and preferred the result of both changes. Connected English (weak forms
 of a, to, my, can) was offered too and not picked; the voice was not trained on it.
 
-Three things differ for Malay words, where the reference departs from the dictionary:
+Four things differ for Malay words, where the reference departs from the dictionary:
 
 - `data/ms-read.txt` has each e of some 220 words (e taling or e pepet: mémang, téori, but dənda, filəm), and whole readings of a few names
   (Penang as pi-néng, as a Malaysian listener said it and chose by ear). 108 doubtful words were looked up in the dictionaries of Dewan Bahasa dan
@@ -50,6 +50,7 @@ Three things differ for Malay words, where the reference departs from the dictio
   so this is no measure of Malay at large. The others, loans above all, follow the same pattern or the English Wiktionary
   (https://kaikki.org/dictionary/Malay/), and were not looked up one by one. Where the two disagree (jenis), Dewan Bahasa wins.
 - ai and au stay whole before an ending: wa-lau-pun, sam-pai-kan, pu-lau-nya, not wa-la-u-pun.
+- kl and kr begin a syllable in loans, where the reference has a glottal stop: nu-klear, de-klarasi, but mak-lum, ik-rar.
 - The last e of -er and -syen is weak: komputər, fesyən; leher and karier keep theirs.
 
 They change how a word is read, not the voice model, which was trained with the readings of the reference.
