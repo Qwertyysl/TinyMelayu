@@ -35,6 +35,9 @@ pub struct Lists {
     pub chat: Map,
     /// English words and some place names that the reference misreads, or that no table has, and how they are read (data/en-modern.txt).
     pub modern: Map,
+    /// Each e of a word as the dictionary has it, where the reference reads it otherwise. In data/ms-read.txt, which also has whole
+    /// readings, of place names above all: those go to `read`.
+    pub e_dict: Map,
 }
 
 pub fn lists() -> &'static Lists {
@@ -52,6 +55,10 @@ pub fn lists() -> &'static Lists {
             }
         }
         let mut map = |n: &str| all.remove(n).unwrap_or_else(|| panic!("ms-lists.txt has no {n}"));
+        let (e_dict, whole): (Map, Map) =
+            include_str!("../data/ms-read.txt").lines().filter_map(|l| l.split_once('\t')).partition(|(_, r)| r.chars().all(|c| matches!(c, 'e' | 'ə')));
+        let mut read = map("READ");
+        read.extend(whole);
         let mut set = |n: &str| map(n).into_keys().collect::<Set>();
         Lists {
             malay: set("MALAY"),
@@ -72,7 +79,7 @@ pub fn lists() -> &'static Lists {
             e_pattern: map("E_PATTERN"),
             e_more: map("E_MORE"),
             fixed: map("FIXED"),
-            read: map("READ"),
+            read,
             short: map("SHORT"),
             pre_read: map("PRE_READ"),
             suf_read: map("SUF_READ"),
@@ -80,6 +87,7 @@ pub fn lists() -> &'static Lists {
             letters: map("LETTERS"),
             sure: map("SURE"),
             modern: include_str!("../data/en-modern.txt").lines().filter_map(|l| l.split_once('\t')).collect(),
+            e_dict,
             chat: include_str!("../data/ms-chat.txt").lines().filter_map(|l| l.split_once('\t')).collect(),
         }
     })

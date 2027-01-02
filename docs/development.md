@@ -38,10 +38,21 @@ Two things were added. Short forms of chats (`data/ms-chat.txt`: nk, xde, bnyk, 
 
 `data/en-modern.txt` holds some 360 English words that the reference takes for Malay and reads as they are spelt (livestream as
 li-ve-stre-am, aeroplane as a-e-ro-pla-ne, bitcoin as bit-choin, selfie, haircut) or that no table has. They get the readings of espeak-ng's American voice, the
-source of all other English words here. Six place names whose reading was plainly wrong stand there too: Penang, Butterworth,
-Cyberjaya, Taiping, Ferringhi and Bharu, written by hand. And a sentence of a Malay text that is all English is spoken with the model's Malaysian English setting. The
+source of all other English words here. Butterworth is written by hand. And a sentence of a Malay text that is all English is spoken with the model's Malaysian English setting. The
 same listener compared one mixed and one English text, before and after, and preferred the result of both changes. Connected English (weak forms
 of a, to, my, can) was offered too and not picked; the voice was not trained on it.
+
+Three things differ for Malay words, where the reference departs from the dictionary:
+
+- `data/ms-read.txt` has each e of some 220 words (e taling or e pepet: mémang, téori, but dənda, filəm), and whole readings of a few names
+  (Penang as pi-néng, as a Malaysian listener said it and chose by ear). 92 doubtful words were looked up in the dictionaries of Dewan Bahasa dan
+  Pustaka (https://prpm.dbp.gov.my): of those, the reference reads 17 as they have it, and this crate 91; the words were picked because they were in doubt,
+  so this is no measure of Malay at large. The others, loans above all, follow the same pattern or the English Wiktionary
+  (https://kaikki.org/dictionary/Malay/), and were not looked up one by one. Where the two disagree (jenis), Dewan Bahasa wins.
+- ai and au stay whole before an ending: wa-lau-pun, sam-pai-kan, pu-lau-nya, not wa-la-u-pun.
+- The last e of -er and -syen is weak: komputər, fesyən; leher and karier keep theirs.
+
+They change how a word is read, not the voice model, which was trained with the readings of the reference.
 
 ## Precision
 

@@ -20,6 +20,31 @@ fn reads_modern_english_words_as_english() {
     assert_eq!(phonemize("livestreamnya", Lang::Ms), format!("{}ɲə", phonemize("livestream", Lang::Ms)));
 }
 
+/// The words of data/ms-read.txt are read as listed, and with the endings of Malay.
+#[test]
+fn reads_malay_words_as_the_dictionary() {
+    for l in include_str!("../data/ms-read.txt").lines() {
+        let (w, want) = l.split_once('\t').unwrap();
+        let got = phonemize(&format!("aku suka {w} itu"), Lang::Ms).split(' ').nth(2).unwrap().to_string();
+        if want.chars().all(|c| matches!(c, 'e' | 'ə')) {
+            // an open final a is ə too
+            let mut e = got.chars().filter(|c| matches!(c, 'e' | 'ə')).collect::<String>();
+            if w.ends_with('a') {
+                e.pop();
+            }
+            assert_eq!(e, want, "{w} {got}");
+        } else {
+            assert_eq!(got, want, "{w}");
+        }
+    }
+    for (w, want) in [
+        ("walaupun", "waˈlaʊpun"), ("sampaikan", "samˈpaɪkan"), ("pakaian", "paˈkaɪan"), ("kedainya", "kəˈdaɪɲə"),
+        ("kebaikan", "kəbaˈikan"), ("kelainan", "kəlaˈinan"), ("kenaikan", "kənaˈikan"),
+    ] {
+        assert_eq!(phonemize(&format!("aku suka {w} itu"), Lang::Ms).split(' ').nth(2), Some(want), "{w}");
+    }
+}
+
 #[test]
 fn speaks_english_sentences_as_english() {
     for s in ["Can I call you back later?", "I have 3 meetings today.", "<sigh> Please send me an email."] {
@@ -50,9 +75,17 @@ fn reads_as_the_reference() {
         // the reference does not know the short forms of chats
         let chat = |w: &str| include_str!("../data/ms-chat.txt").lines().any(|l| l.split('\t').next() == Some(w.to_lowercase().trim_end_matches([',', '.', '!', '?'])));
         let modern = |w: &str| include_str!("../data/en-modern.txt").lines().any(|l| l.split('\t').next() == Some(w));
+        // Malay words read by the dictionary (data/ms-read.txt), with endings too, and ai and au kept whole before an ending
+        let corrected = |w: &str| {
+            let glide = |w: &str| w.split('-').any(|w| ["ai", "au", "oi"].iter().any(|d| {
+                w.rfind(d).is_some_and(|i| ["kan", "nya", "lah", "kah", "ku", "mu", "pun", "an", "annya", "kannya", "kanlah", "nyalah"].contains(&&w[i + 2..]))
+            }));
+            let weak = |w: &str| w.split('-').any(|w| ["er", "syen", "ernya"].iter().any(|e| w.ends_with(e)));
+            glide(w) || weak(w) || include_str!("../data/ms-read.txt").lines().any(|l| w.contains(l.split('\t').next().unwrap()))
+        };
         let changed = analyse(line, lang).iter().any(|t| {
             let w = t.word.to_lowercase();
-            modern(w.trim_matches('\'')) || mixed(&w).is_some_and(|m| modern(&m.1))
+            modern(w.trim_matches('\'')) || mixed(&w).is_some_and(|m| modern(&m.1)) || (t.tag == Tag::Ms && corrected(&w))
         });
         if changed {
             renewed += 1;
@@ -74,6 +107,6 @@ fn reads_as_the_reference() {
             }
         }
     }
-    println!("{bad} of {n} lines differ, {skipped} left out, {renewed} with words of data/en-modern.txt");
+    println!("{bad} of {n} lines differ, {skipped} left out, {renewed} with words that are read better");
     assert!(bad == 0 && n > 5 * skipped);
 }

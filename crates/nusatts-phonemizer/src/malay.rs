@@ -59,7 +59,8 @@ fn root(w: &str) -> Option<(&'static str, String)> {
                 let k = r.as_str();
                 if r.chars().count() >= 4
                     && best.as_ref().is_none_or(|b| r.len() > b.1.len())
-                    && (l.root_e.contains(k)
+                    && (l.e_dict.contains_key(k)
+                        || l.root_e.contains(k)
                         || l.taling.contains(k)
                         || l.taling_more.contains(k)
                         || l.e_pattern.contains_key(k)
@@ -75,6 +76,13 @@ fn root(w: &str) -> Option<(&'static str, String)> {
     best
 }
 
+/// Whether `w` has an ending from `at` on, and the vowel before it ends the stem: baik-an and naik-an have no -kan.
+fn stem_ends(w: &str, at: usize) -> bool {
+    let (stem, end) = w.split_at(at);
+    let ends = ["kan", "nya", "lah", "kah", "ku", "mu", "pun", "an", "kannya", "annya", "kanlah", "nyalah"].contains(&end);
+    ends && !(end.starts_with("ka") && end != "kah" && ["bai", "nai", "tai"].iter().any(|s| stem.ends_with(s)))
+}
+
 /// The quality of each e of a word the lists know, itself or through its root. None: the rules decide.
 fn e_qualities(w: &str) -> Option<Vec<char>> {
     let l = lists();
@@ -84,6 +92,9 @@ fn e_qualities(w: &str) -> Option<Vec<char>> {
         q.resize(n, with);
         Some(q)
     };
+    if let Some(q) = l.e_dict.get(w) {
+        return filled(q.chars().collect(), 'e');
+    }
     if let Some(q) = l.e_pattern.get(w).or(l.e_more.get(w)) {
         return filled(q.chars().collect(), 'e');
     }
@@ -120,17 +131,16 @@ pub fn word(w: &str, name: bool) -> String {
     let vowels: Vec<usize> = (0..u.len()).filter(|i| u[*i].vowel.is_some()).collect();
     let Some(&first) = vowels.first() else { return u.into_iter().map(|u| u.sound).collect() };
     let pre = PREFIXES.into_iter().find(|p| w.starts_with(p) && w.chars().count() >= p.len() + 3).map_or(0, str::len);
-    // a diphthong at the end of the word
+    // a diphthong at the end of the word, or of its stem before an ending: walaupun, sampaikan, pakaian
     let n = vowels.len();
-    let diph = (n >= 2 && vowels[n - 1] == u.len() - 1 && vowels[n - 2] == u.len() - 2)
-        .then(|| match (u[vowels[n - 2]].vowel, u[vowels[n - 1]].vowel) {
-            (Some('a'), Some('i')) => Some((vowels[n - 2], "aɪ")),
-            (Some('a'), Some('u')) => Some((vowels[n - 2], "aʊ")),
-            (Some('o'), Some('i')) => Some((vowels[n - 2], "ɔɪ")),
-            (Some('e'), Some('i')) => Some((vowels[n - 2], "eɪ")),
-            _ => None,
-        })
-        .flatten();
+    let pair = (1..n).rev().find(|&k| vowels[k] == vowels[k - 1] + 1 && (k + 1 == n && vowels[k] + 1 == u.len() || stem_ends(w, u[vowels[k]].at + 1)));
+    let diph = pair.and_then(|k| match (u[vowels[k - 1]].vowel, u[vowels[k]].vowel) {
+        (Some('a'), Some('i')) => Some((vowels[k - 1], "aɪ")),
+        (Some('a'), Some('u')) => Some((vowels[k - 1], "aʊ")),
+        (Some('o'), Some('i')) => Some((vowels[k - 1], "ɔɪ")),
+        (Some('e'), Some('i')) if k + 1 == n => Some((vowels[k - 1], "eɪ")),
+        _ => None,
+    });
     let at_diph = |i: usize| diph.is_some_and(|d| d.0 == i);
     let nuclei: Vec<usize> = vowels.into_iter().filter(|i| *i == 0 || !at_diph(i - 1)).collect();
     let n = nuclei.len();
@@ -149,8 +159,12 @@ pub fn word(w: &str, name: bool) -> String {
             let in_prefix = u[i].at < pre && (n > 2 || ["ber", "ter", "per"].iter().any(|p| w.starts_with(p)));
             let before_last = !in_prefix && k + 2 == n;
             seen_e += 1;
+            // komputer, sumber, fesyen: weak, but leher and karier keep theirs
+            let weak = last && n > 1 && (w.ends_with("syen") || w.ends_with("er") && !w.ends_with("ier")) && u[nuclei[k - 1]].vowel != Some('e');
             if let Some(q) = &known {
                 q[seen_e - 1]
+            } else if weak {
+                'ə'
             } else if last
                 || (before_last && next == Some('o') && diph.is_none()) // elok, but gelombang keeps the schwa
                 || (before_last && next == Some('e') && w.ends_with(['h', 'k', 'r']))
