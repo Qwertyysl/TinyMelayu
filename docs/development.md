@@ -38,7 +38,8 @@ Two things were added. Short forms of chats (`data/ms-chat.txt`: nk, xde, bnyk, 
 
 `data/en-modern.txt` holds some 360 English words that the reference takes for Malay and reads as they are spelt (livestream as
 li-ve-stre-am, aeroplane as a-e-ro-pla-ne, bitcoin as bit-choin, selfie, haircut) or that no table has. They get the readings of espeak-ng's American voice, the
-source of all other English words here. And a sentence of a Malay text that is all English is spoken with the model's Malaysian English setting. The
+source of all other English words here. Six place names whose reading was plainly wrong stand there too: Penang, Butterworth,
+Cyberjaya, Taiping, Ferringhi and Bharu, written by hand. And a sentence of a Malay text that is all English is spoken with the model's Malaysian English setting. The
 same listener compared one mixed and one English text, before and after, and preferred the result of both changes. Connected English (weak forms
 of a, to, my, can) was offered too and not picked; the voice was not trained on it.
 

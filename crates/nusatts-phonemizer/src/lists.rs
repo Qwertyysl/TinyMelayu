@@ -33,7 +33,7 @@ pub struct Lists {
     pub sure: Map,
     /// Short forms of chats that the reference does not know (data/ms-chat.txt), for Malay lines only.
     pub chat: Map,
-    /// English words that the reference takes for Malay, or that no table has, and how they are read (data/en-modern.txt).
+    /// English words and some place names that the reference misreads, or that no table has, and how they are read (data/en-modern.txt).
     pub modern: Map,
 }
 

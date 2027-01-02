@@ -25,6 +25,7 @@ bestie	bˈɛsti
 besties	bˈɛstiz
 bestseller	bˈɛstsɛlɚ
 bff	bˌiːˌɛfˈɛf
+bharu	ˈbaru
 bitcoin	bˈɪtkɔɪn
 boba	bˈoʊbə
 bodybuilder	bˈɑːdɪbˌɪldɚ
@@ -38,6 +39,7 @@ britons	bɹˈɪtənz
 busier	bˈɪziɚ
 busiest	bˈɪziɪst
 businessmen	bˈɪznəsmˌɛn
+butterworth	bˈʌɾɚwɜːθ
 calibre	kˈælɪbɚ
 cameraman	kˈæmɹəmən
 capsicum	kˈæpsɪkəm
@@ -59,6 +61,7 @@ criticised	kɹˈɪɾɪsˌaɪzd
 culprit	kˈʌlpɹɪt
 cures	kjˈʊɹz
 cuter	kjˈuːɾɚ
+cyberjaya	sˌaɪbɚˈdʒaja
 cybersecurity	sˈaɪbɚsᵻkjˈʊɹᵻɾi
 darkest	dˈɑːɹkɪst
 debian	dˈɛbiən
@@ -88,6 +91,7 @@ enrol	ɛnɹˈoʊl
 ewallet	ˈiːwɔlɪt
 fanbase	fˈænbeɪs
 fart	fˈɑːɹt
+ferringhi	fəˈriŋɡi
 figma	fˈɪɡmə
 filmmaker	fˈɪlmeɪkɚ
 finalise	fˈaɪnəlˌaɪz
@@ -220,6 +224,7 @@ paperclip	pˈeɪpɚklɪp
 paracetamol	pˈæɹəsˌɛɾɐmˌɑːl
 paywall	pˈeɪwɔːl
 pegs	pˈɛɡz
+penang	pənˈæŋ
 pendrive	pˈɛndɹaɪv
 perpendicular	pˌɜːpəndˈɪkjʊlɚ
 petal	pˈɛɾəl
@@ -311,6 +316,7 @@ sympathise	sˈɪmpəθˌaɪz
 synced	sˈɪŋkt
 tacos	tˈɑːkoʊz
 taekwondo	tˌaɪkwˈɑːndoʊ
+taiping	ˈtaɪpiŋ
 takeoff	tˈeɪkɔf
 tallest	tˈɔːlɪst
 tapas	tˈɑːpəz
