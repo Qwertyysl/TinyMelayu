@@ -91,6 +91,7 @@ hela	e
 helai	ə
 helikopter	eə
 heret	ee
+hidrogen	ə
 identifikasi	e
 ideologi	e
 infeksi	e
@@ -140,6 +141,7 @@ negatif	e
 nuklear	e
 objektif	e
 obsesi	e
+oksigen	ə
 orientasi	e
 penang	piˈneŋ
 pendeta	əe
@@ -183,6 +185,7 @@ reputasi	e
 resit	ə
 resolusi	e
 respons	e
+restoran	e
 revisi	e
 revolusi	e
 segmen	ee
@@ -218,6 +221,7 @@ teja	e
 teknokrat	e
 telekomunikasi	ee
 televisi	ee
+televisyen	eeə
 teliti	ə
 tenis	e
 tentera	əə

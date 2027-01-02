@@ -45,8 +45,8 @@ of a, to, my, can) was offered too and not picked; the voice was not trained on 
 Three things differ for Malay words, where the reference departs from the dictionary:
 
 - `data/ms-read.txt` has each e of some 220 words (e taling or e pepet: mémang, téori, but dənda, filəm), and whole readings of a few names
-  (Penang as pi-néng, as a Malaysian listener said it and chose by ear). 92 doubtful words were looked up in the dictionaries of Dewan Bahasa dan
-  Pustaka (https://prpm.dbp.gov.my): of those, the reference reads 17 as they have it, and this crate 91; the words were picked because they were in doubt,
+  (Penang as pi-néng, as a Malaysian listener said it and chose by ear). 108 doubtful words were looked up in the dictionaries of Dewan Bahasa dan
+  Pustaka (https://prpm.dbp.gov.my): of those, the reference reads 21 as they have it, and this crate 107; the words were picked because they were in doubt,
   so this is no measure of Malay at large. The others, loans above all, follow the same pattern or the English Wiktionary
   (https://kaikki.org/dictionary/Malay/), and were not looked up one by one. Where the two disagree (jenis), Dewan Bahasa wins.
 - ai and au stay whole before an ending: wa-lau-pun, sam-pai-kan, pu-lau-nya, not wa-la-u-pun.
